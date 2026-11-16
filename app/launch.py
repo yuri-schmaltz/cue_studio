@@ -6848,6 +6848,13 @@ def get_system_stats_live():
     return stats
 
 
+@api.get("/api/v1/system/vram-lifecycle")
+def system_vram_lifecycle():
+    """Return current stage-aware model residency, VRAM budget, and lifecycle events."""
+    from services import model_lifecycle
+    return model_lifecycle.get_lifecycle_snapshot()
+
+
 @api.post("/api/v1/system/release-model")
 def system_release_model():
     """Manually unload resident models to free VRAM/RAM (issue #12).

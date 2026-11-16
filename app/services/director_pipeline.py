@@ -6201,7 +6201,9 @@ def _run_pipeline(pid: str, resume: bool = False):
             )
         else:
             try:
-                clip_plans, planned_clips = _run_planning(pid, params, pipeline_type)
+                from services import model_lifecycle
+                with model_lifecycle.use_stage("llm", model_id=params.get("llm_model_id")):
+                    clip_plans, planned_clips = _run_planning(pid, params, pipeline_type)
             except InterruptedError:
                 print(
                     f"[Pipeline {pid}] Director planning stopped; the latest "
@@ -6490,12 +6492,19 @@ def _run_pipeline(pid: str, resume: bool = False):
             params["_reference_style"] = _style_phrase
             _update_pipeline(pid, _reference_style=_style_phrase)
 
-        # Unload LLM to free VRAM
+        # Coordinate transition from LLM planning to generation stages (F5)
         try:
-            if llm_service.is_loaded():
-                llm_service.unload_model()
+            from services import model_lifecycle
+            model_lifecycle.prepare_for_stage(
+                "image" if requires_shot_images else "video",
+                model_id=params.get("image_model") if requires_shot_images else params.get("video_model"),
+                llm_service=llm_service,
+                wgp_module=_wgp,
+                gen_lock=_gen_lock,
+                wait_timeout_s=0.0,
+            )
         except Exception as e:
-            print(f"[Pipeline] LLM unload warning (non-fatal): {e}")
+            print(f"[Pipeline] Stage transition preparation warning (non-fatal): {e}")
 
         # On resume, reuse the start images that already generated before the
         # crash — but only if every file still exists (a wiped/half-written
@@ -6581,6 +6590,28 @@ def _run_pipeline(pid: str, resume: bool = False):
             return
 
         # ── Phase 3: Generate Video ─────────────────────────────────────
+        try:
+            from services import model_lifecycle
+            model_lifecycle.prepare_for_stage(
+                "video",
+                model_id=params.get("video_model"),
+                llm_service=llm_service,
+                wgp_module=_wgp,
+                gen_lock=_gen_lock,
+                wait_timeout_s=5.0,
+                on_wait_status=lambda msg, _holders: _update_pipeline(
+                    pid,
+                    progress={
+                        "current": 0,
+                        "total": 1,
+                        "message": msg,
+                        "step": 0,
+                        "total_steps": 0,
+                    },
+                ),
+            )
+        except Exception as e:
+            print(f"[Pipeline] Pre-video VRAM preparation warning (non-fatal): {e}")
         _update_pipeline(pid, phase="generating_video",
                          progress={"current": 0, "total": 1, "message": "Generating video...", "step": 0, "total_steps": 0})
 
@@ -6877,6 +6908,14 @@ def _run_pipeline(pid: str, resume: bool = False):
         )
         _save_pipeline_state(pid)  # Save on failure too
     finally:
+        try:
+            with _pipeline_lock:
+                _term_status = (_pipelines.get(pid) or {}).get("status")
+            if _term_status in ("failed", "cancelled"):
+                from services import model_lifecycle
+                model_lifecycle.flush_torch_cuda()
+        except Exception:
+            pass
         with _pipeline_lock:
             current = _pipeline_threads.get(pid)
             if current is threading.current_thread():
@@ -6924,7 +6963,7 @@ def _wait_for_gpu(pid: str, poll_interval: float = 2.0):
 
 def _ensure_llm_loaded(params: dict):
     """Load/reload LLM if needed. Shared between legacy and new planning."""
-    from services import llm_service
+    from services import llm_service, model_lifecycle
 
     services_cfg = _wgp.server_config.get("services", {}) if _wgp else {}
     desired_model = params.get("llm_model_id") or services_cfg.get("llm_model_id", "Abhiray/gemma-4-E4B-it-heretic-GGUF")
@@ -6936,36 +6975,20 @@ def _ensure_llm_loaded(params: dict):
         services_cfg,
     )
 
-    # Free GPU memory before running a local CUDA LLM. Director planning
-    # fires right after image edits / audio analysis: memory profiles keep
-    # the last generation model resident, and torch's caching allocator
-    # holds whatever Whisper / the vocal separator reserved — none of it
-    # available to the llama-server SUBPROCESS. The server then loads its
-    # weights fine but aborts (CUDA OOM → connection reset by peer) when
-    # the vision encode spikes during the first planning request; the
-    # identical request verified fine on a free GPU. Guarded by _gen_lock
-    # so an active generation is never released mid-run; wgp reloads the
-    # gen model transparently on its next job (reload_needed).
-    if desired_provider == "local" and desired_device == "cuda" and _wgp is not None:
-        acquired = _gen_lock.acquire(blocking=False) if _gen_lock is not None else True
-        if acquired:
-            try:
-                if getattr(_wgp, "wan_model", None) is not None:
-                    print("[Pipeline] Releasing generation model VRAM before LLM planning")
-                    _wgp.release_model()
-                else:
-                    import gc
-                    import torch
-                    if torch.cuda.is_available():
-                        gc.collect()
-                        torch.cuda.empty_cache()
-            except Exception as e:
-                print(f"[Pipeline] Pre-LLM VRAM release skipped: {e}")
-            finally:
-                if _gen_lock is not None:
-                    _gen_lock.release()
-        else:
-            print("[Pipeline] Generation in progress — skipping pre-LLM VRAM release")
+    scope_id = params.get("_director_project_id") or params.get("_director_pipeline_id")
+    if hasattr(llm_service, "set_prompt_cache_scope"):
+        llm_service.set_prompt_cache_scope(scope_id)
+    if hasattr(llm_service, "reset_retry_telemetry"):
+        llm_service.reset_retry_telemetry()
+
+    if desired_provider == "local" and desired_device == "cuda":
+        model_lifecycle.prepare_for_stage(
+            "llm",
+            model_id=desired_model,
+            llm_service=llm_service,
+            wgp_module=_wgp,
+            gen_lock=_gen_lock,
+        )
 
     if llm_service.is_loaded():
         status = llm_service.get_status()

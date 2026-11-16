@@ -85,6 +85,12 @@ _last_system_prompt: str = ""
 _last_user_prompt: str = ""
 _last_thinking_text: str = ""
 _last_generation_metrics: dict = {}
+_last_load_ms: Optional[float] = None
+_offload_info: dict = {}
+_prompt_cache_scope: Optional[str] = None
+_prompt_cache_sys_hash: Optional[str] = None
+_retry_ms_accum: float = 0.0
+_retry_count_accum: int = 0
 
 # Defaults — Gemma 4 4B as of 2026-05-03. Smaller (~5 GB weights vs the
 # Qwen3.5 9B Opus build's ~6.85 GB), runs comfortably on lower-VRAM
@@ -1395,6 +1401,9 @@ def _build_generation_metrics(
     )
 
     finish = str(finish_reason or "unknown")
+    load_ms_val = round(_last_load_ms, 2) if _last_load_ms is not None else None
+    prompt_eval_ms_val = round(prompt_ms, 2) if prompt_ms is not None else None
+    decode_ms_val = round(predicted_ms, 2) if predicted_ms is not None else None
     return {
         "model_id": _model_id,
         "prompt_tokens": prompt_tokens,
@@ -1407,8 +1416,16 @@ def _build_generation_metrics(
         "thinking_budget_tokens": int(thinking_budget or 0),
         "requested_answer_tokens": int(max_new_tokens),
         "request_max_tokens": int(total_tokens),
-        "prompt_ms": round(prompt_ms, 2) if prompt_ms is not None else None,
-        "predicted_ms": round(predicted_ms, 2) if predicted_ms is not None else None,
+        "load_ms": load_ms_val,
+        "prompt_ms": prompt_eval_ms_val,
+        "prompt_eval_ms": prompt_eval_ms_val,
+        "predicted_ms": decode_ms_val,
+        "decode_ms": decode_ms_val,
+        "retry_ms": round(_retry_ms_accum, 2),
+        "retry_count": int(_retry_count_accum),
+        "offload_backend": _offload_info.get("backend"),
+        "gpu_layers_offloaded": _offload_info.get("gpu_layers_offloaded"),
+        "total_layers": _offload_info.get("total_layers"),
         "tokens_per_second": tokens_per_second,
         "ttft_ms": resolved_ttft_ms,
     }
@@ -1440,12 +1457,59 @@ def is_loaded() -> bool:
     return _process is not None and _process.poll() is None
 
 
+def has_active_requests() -> bool:
+    """Return True while any LLM inference request is currently executing."""
+    with _active_requests_lock:
+        return _active_requests > 0
+
+
+def set_prompt_cache_scope(scope_id: Optional[str]) -> None:
+    """Bind KV prefix caching to a single project/pipeline scope.
+
+    Changing scopes clears the previous system-prompt match so the first call of
+    a new project starts cleanly without reusing another project's prefix.
+    """
+    global _prompt_cache_scope, _prompt_cache_sys_hash
+    normalized = str(scope_id) if scope_id else None
+    if normalized != _prompt_cache_scope:
+        _prompt_cache_scope = normalized
+        _prompt_cache_sys_hash = None
+
+
+def reset_retry_telemetry() -> None:
+    global _retry_ms_accum, _retry_count_accum
+    _retry_ms_accum = 0.0
+    _retry_count_accum = 0
+
+
+def record_retry_telemetry(duration_ms: float) -> None:
+    global _retry_ms_accum, _retry_count_accum
+    _retry_ms_accum += max(0.0, float(duration_ms or 0.0))
+    _retry_count_accum += 1
+
+
+def _should_reuse_prompt_cache(system_prompt: str) -> bool:
+    """Enable llama-server prompt prefix caching safely within the active scope."""
+    global _prompt_cache_sys_hash
+    if _provider != "local" or not _prompt_cache_scope:
+        return False
+    import hashlib
+    sys_hash = hashlib.sha256((system_prompt or "").encode("utf-8")).hexdigest()[:16]
+    if _prompt_cache_sys_hash == sys_hash:
+        return True
+    _prompt_cache_sys_hash = sys_hash
+    return False
+
+
 def get_status() -> dict:
     return {
         "loaded": is_loaded(),
         "model_id": _model_id or None,
         "device": _device if is_loaded() else None,
         "provider": _provider,
+        "load_ms": _last_load_ms if is_loaded() else None,
+        "offload_info": dict(_offload_info) if is_loaded() else {},
+        "active_requests": _active_requests,
     }
 
 
@@ -1579,7 +1643,7 @@ def _read_llama_runtime_receipt(bin_dir: str) -> dict:
     return receipt if isinstance(receipt, dict) else {}
 
 
-def _write_llama_runtime_receipt(bin_dir: str, *, tag: str, build) -> None:
+def _write_llama_runtime_receipt(bin_dir: str, *, tag: str, build, backend: Optional[str] = None) -> None:
     """Atomically record which release supplied the installed executable."""
 
     import json
@@ -1590,6 +1654,7 @@ def _write_llama_runtime_receipt(bin_dir: str, *, tag: str, build) -> None:
         "schema_version": 1,
         "release_tag": str(tag or ""),
         "build": int(build) if build else None,
+        "backend": backend,
         "installed_at": int(time.time()),
     }
     try:
@@ -1628,6 +1693,48 @@ def _repair_linux_library_links(bin_dir: str) -> None:
             pass
 
 
+def _has_gpu_backend(bin_dir: str) -> Optional[str]:
+    """Detect installed llama.cpp GPU backend library in *bin_dir*, if any."""
+    import glob
+    if not bin_dir or not os.path.isdir(bin_dir):
+        return None
+    if os.name == "nt":
+        if glob.glob(os.path.join(bin_dir, "ggml-cuda*.dll")):
+            return "cuda"
+        if glob.glob(os.path.join(bin_dir, "ggml-vulkan*.dll")):
+            return "vulkan"
+        return None
+    if glob.glob(os.path.join(bin_dir, "libggml-cuda.so*")):
+        return "cuda"
+    if glob.glob(os.path.join(bin_dir, "libggml-vulkan.so*")):
+        return "vulkan"
+    return None
+
+
+def _linux_has_nvidia_gpu() -> bool:
+    """Return True when an NVIDIA GPU is accessible on Linux."""
+    if os.path.exists("/dev/nvidia0"):
+        return True
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "-L"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        return out.returncode == 0 and "GPU" in (out.stdout or "")
+    except Exception:
+        return False
+
+
+def _llama_subprocess_env(bin_dir: str) -> dict[str, str]:
+    env = os.environ.copy()
+    if os.name != "nt" and bin_dir:
+        existing_ld = env.get("LD_LIBRARY_PATH", "")
+        env["LD_LIBRARY_PATH"] = f"{bin_dir}:{existing_ld}" if existing_ld else bin_dir
+    return env
+
+
 def _llama_server_build(exe_path: str):
     """Return the installed llama-server's llama.cpp build number, or None if
     it can't be determined (e.g. unexpected --version format)."""
@@ -1637,7 +1744,12 @@ def _llama_server_build(exe_path: str):
         if os.name == "nt":
             kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         out = subprocess.run(
-            [exe_path, "--version"], capture_output=True, text=True, timeout=20, **kwargs
+            [exe_path, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            env=_llama_subprocess_env(os.path.dirname(exe_path)),
+            **kwargs,
         )
         return _positive_llama_build((out.stdout or "") + (out.stderr or ""))
     except Exception:
@@ -1708,10 +1820,27 @@ def _ensure_llama_server(bin_dir: str) -> None:
         ]
     needs_cudart = bool(missing_cuda_files)
 
+    has_nvidia = is_linux and _linux_has_nvidia_gpu()
+    installed_backend = _has_gpu_backend(bin_dir)
+    if is_linux and has_nvidia and installed_backend == "cuda":
+        import glob as _glob
+        if not _glob.glob(os.path.join(bin_dir, "libcudart.so*")) or (exe_exists and reported_build is None):
+            needs_cudart = True
+            needs_executable = True
+
+    needs_gpu_upgrade = bool(
+        is_linux
+        and has_nvidia
+        and installed_backend != "cuda"
+        and os.environ.get("CUE_ALLOW_CPU_LLAMA", "") != "1"
+    )
+    if is_linux and exe_exists and reported_build is None and os.environ.get("CUE_ALLOW_CPU_LLAMA", "") != "1":
+        needs_executable = True
+
     # Unknown/zero version metadata is deliberately accepted. Official
     # llama.cpp archives have occasionally shipped that way; repeatedly
     # replacing the same binary cannot make its embedded metadata improve.
-    if not needs_executable and not needs_cudart:
+    if not needs_executable and not needs_cudart and not needs_gpu_upgrade:
         return
 
     if not (is_windows or is_linux):
@@ -1724,26 +1853,6 @@ def _ensure_llama_server(bin_dir: str) -> None:
 
     os.makedirs(bin_dir, exist_ok=True)
 
-    # Asset selection. cu12.4 build chosen because it's broadly compatible
-    # with CUDA 12.x and 13.x drivers (forward compat within major).
-    #
-    # Windows: download TWO assets:
-    #   1. llama-b<tag>-bin-win-cuda-12.4-x64.zip — the actual binaries
-    #   2. cudart-llama-bin-win-cuda-12.4-x64.zip — CUDA runtime DLLs
-    #      (cudart64_12.dll, cublas64_12.dll, etc). Required because
-    #      llama-server needs them at runtime and we can't assume the
-    #      user has system-wide CUDA — Pinokio's AI bundle installs it
-    #      but a manual install or weird env may not have it on PATH.
-    #      Putting them next to llama-server.exe lets it find them
-    #      regardless of system state.
-    # Linux: just one asset — bin-ubuntu-x64.tar.gz dynamically links
-    # against CUDA libs, which Pinokio's AI bundle has on Linux too.
-    #
-    # Both assets are matched by:
-    #   (must_start_with, must_contain)
-    # The startswith check disambiguates "llama-b..." from "cudart-..."
-    # (both contain "bin-win-cuda-12.4-x64.zip" and we must download
-    # the right one — and on Windows, both).
     if is_windows:
         asset_specs = []
         if needs_executable:
@@ -1751,8 +1860,20 @@ def _ensure_llama_server(bin_dir: str) -> None:
         if needs_cudart:
             asset_specs.append(("cudart-", "bin-win-cuda-12.4-x64.zip"))
         archive_ext = ".zip"
+        target_backend = "cuda"
     else:  # linux
-        asset_specs = [("llama-", "bin-ubuntu-x64.tar.gz")]
+        if has_nvidia:
+            asset_specs = [
+                ("llama-", "bin-ubuntu-cuda-12.8-x64.tar.gz"),
+                ("cudart-", "bin-ubuntu-cuda-12.8-x64.tar.gz"),
+            ]
+            target_backend = "cuda"
+        elif os.path.exists("/usr/lib/x86_64-linux-gnu/libvulkan.so.1"):
+            asset_specs = [("llama-", "bin-ubuntu-vulkan-x64.tar.gz")]
+            target_backend = "vulkan"
+        else:
+            asset_specs = [("llama-", "bin-ubuntu-x64.tar.gz")]
+            target_backend = "cpu"
         archive_ext = ".tar.gz"
 
     # Query GitHub for the latest release. llama.cpp's current stable release
@@ -1861,6 +1982,19 @@ def _ensure_llama_server(bin_dir: str) -> None:
             url = f"https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{guess_name}"
         asset_urls.append(url)
 
+    if is_linux and (needs_executable or needs_gpu_upgrade):
+        # Clean previous runtime binaries and shared libs so an upgrade never leaves
+        # conflicting SONAME minor versions in bin_dir.
+        for existing_name in os.listdir(bin_dir):
+            if existing_name.startswith((".cue_studio", "_llama_download")):
+                continue
+            existing_path = os.path.join(bin_dir, existing_name)
+            if os.path.isfile(existing_path) or os.path.islink(existing_path):
+                try:
+                    os.remove(existing_path)
+                except OSError:
+                    pass
+
     # Download + extract each asset in turn.
     for asset_url in asset_urls:
         print(f"[LLM] Downloading {os.path.basename(asset_url)} (~one-time setup, may take 1-2 min)...")
@@ -1899,8 +2033,10 @@ def _ensure_llama_server(bin_dir: str) -> None:
                         if not flat_name:
                             continue
                         target = os.path.join(bin_dir, flat_name)
-                        with z.open(member) as src, open(target, "wb") as dst:
+                        tmp_target = f"{target}.{os.getpid()}.tmp"
+                        with z.open(member) as src, open(tmp_target, "wb") as dst:
                             shutil.copyfileobj(src, dst)
+                        os.replace(tmp_target, target)
             else:  # tar.gz
                 with tarfile.open(archive_path, "r:gz") as t:
                     for member in t.getmembers():
@@ -1910,16 +2046,18 @@ def _ensure_llama_server(bin_dir: str) -> None:
                         if not flat_name:
                             continue
                         target = os.path.join(bin_dir, flat_name)
+                        tmp_target = f"{target}.{os.getpid()}.tmp"
                         src = t.extractfile(member)
                         if src is None:
                             continue
-                        with open(target, "wb") as dst:
+                        with open(tmp_target, "wb") as dst:
                             shutil.copyfileobj(src, dst)
                         # Preserve executable bit on Linux
                         try:
-                            os.chmod(target, member.mode)
+                            os.chmod(tmp_target, member.mode)
                         except Exception:
                             pass
+                        os.replace(tmp_target, target)
         finally:
             try:
                 os.remove(archive_path)
@@ -1933,14 +2071,15 @@ def _ensure_llama_server(bin_dir: str) -> None:
             f"Downloaded llama.cpp release but {exe_name} not found in {bin_dir} "
             f"after extraction. Tried: {asset_urls}"
         )
-    if needs_executable:
+    if needs_executable or needs_gpu_upgrade:
         installed_build = _llama_server_build(exe_path) or _llama_release_build(tag)
         _write_llama_runtime_receipt(
             bin_dir,
             tag=tag,
             build=installed_build,
+            backend=_has_gpu_backend(bin_dir) or "cpu",
         )
-    print(f"[LLM] llama-server installed to {exe_path}")
+    print(f"[LLM] llama-server installed to {exe_path} (backend={_has_gpu_backend(bin_dir) or 'cpu'})")
 
 
 def _get_server_exe() -> str:
@@ -2070,16 +2209,20 @@ def load_model(
             "--model", gguf_path,
             "--host", "127.0.0.1",
             "--port", str(_server_port),
-            "--threads", str(max(os.cpu_count() // 2, 2)),
+            "--threads", str(max((os.cpu_count() or 4) // 2, 2)),
         ]
         if not registry_entry.get("disable_jinja", False):
             cmd.append("--jinja")
 
-        # Use model-specific context size if provided, otherwise default
-        if "-c" in extra_flags:
+        if "--parallel" not in extra_flags and "-np" not in extra_flags:
+            cmd += ["--parallel", "1"]
+
+        # Use model-specific context size if provided, otherwise default to 32768
+        # (fits cleanly with quantized KV cache inside 12 GB VRAM without CPU spill).
+        if "-c" in extra_flags or "--ctx-size" in extra_flags:
             cmd += extra_flags
         else:
-            cmd += ["--ctx-size", "65536"] + extra_flags
+            cmd += ["--ctx-size", "32768"] + extra_flags
 
         if mmproj_path:
             cmd += ["--mmproj", mmproj_path]
@@ -2096,20 +2239,37 @@ def load_model(
             if "--mtmd-batch-max-tokens" not in extra_flags:
                 cmd += ["--mtmd-batch-max-tokens", "1"]
 
+        backend_available = _has_gpu_backend(os.path.dirname(server_exe))
         if device == "cuda":
+            if "-fa" not in extra_flags and "--flash-attn" not in extra_flags:
+                cmd += ["--flash-attn", "on"]
+            if (
+                backend_available
+                and "--cache-type-k" not in extra_flags
+                and "-ctk" not in extra_flags
+            ):
+                cmd += ["--cache-type-k", "q8_0"]
+            if (
+                backend_available
+                and "--cache-type-v" not in extra_flags
+                and "-ctv" not in extra_flags
+            ):
+                cmd += ["--cache-type-v", "q8_0"]
             # Use -ngl from extra_flags if present, otherwise default to all layers
-            if "-ngl" in extra_flags:
+            if "-ngl" in extra_flags or "--n-gpu-layers" in extra_flags:
                 pass  # already included via extra_flags
             else:
                 cmd += ["--n-gpu-layers", "-1"]
         else:
             cmd += ["--n-gpu-layers", "0"]
 
-        print(f"[LLM] Starting llama-server on port {_server_port}")
+        load_t0 = time.monotonic()
+        print(f"[LLM] Starting llama-server on port {_server_port} (backend={backend_available or 'cpu'})")
         _process = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
+            env=_llama_subprocess_env(os.path.dirname(server_exe)),
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
 
@@ -2170,14 +2330,36 @@ def load_model(
                 f"Server output:\n{server_output}"
             )
 
+        global _last_load_ms, _offload_info
         _model_id = repo_id
         _device = device
+        _last_load_ms = round((time.monotonic() - load_t0) * 1000.0, 2)
         file_size = os.path.getsize(gguf_path) / 1e6
-        print(f"[LLM] Model loaded: {repo_id} ({file_size:.0f}MB) on {device}, port {_server_port}")
+        print(f"[LLM] Model loaded: {repo_id} ({file_size:.0f}MB) on {device}, port {_server_port} in {_last_load_ms:.0f}ms")
 
         # Start draining the server's output now that it's up. Without this
         # the PIPE fills on a long run and the server blocks on write.
         _start_log_reader(_process)
+        # Allow log reader thread to flush startup banner so layer offload is measurable.
+        time.sleep(0.08)
+        _offload_info = _parse_llama_offload_info(
+            list(_server_log),
+            device_requested=device,
+            backend_available=backend_available,
+            pid=_process.pid if _process else None,
+        )
+        try:
+            from services import model_lifecycle
+            model_lifecycle.register_owned_gpu_pid(_process.pid)
+            model_lifecycle.record_lifecycle_event(
+                "llm",
+                "load",
+                model_id=repo_id,
+                duration_ms=_last_load_ms,
+                detail=f"backend={_offload_info.get('backend')} layers={_offload_info.get('gpu_layers_offloaded')}/{_offload_info.get('total_layers')}",
+            )
+        except Exception:
+            pass
 
 
 _active_requests: int = 0
@@ -2383,10 +2565,82 @@ def _diagnose_llm_request_failure(exc: Exception) -> "RuntimeError":
     return RuntimeError(f"LLM request failed: {exc}{detail}")
 
 
+def _parse_llama_offload_info(
+    log_lines: list[str],
+    *,
+    device_requested: str,
+    backend_available: Optional[str],
+    pid: Optional[int] = None,
+) -> dict:
+    """Extract GPU layer offload counts and compute backend from llama-server startup logs."""
+    gpu_layers = None
+    total_layers = None
+    actual_backend = "cpu"
+    for line in log_lines:
+        m = _re.search(r"offloaded\s+(\d+)\s*/\s*(\d+)\s+layers\s+to\s+GPU", line, _re.IGNORECASE)
+        if m:
+            gpu_layers = int(m.group(1))
+            total_layers = int(m.group(2))
+        if "ggml_cuda_init" in line or "CUDA0" in line or ("CUDA" in line and "offloaded" in line):
+            actual_backend = "cuda"
+        elif "ggml_vulkan" in line or "Vulkan0" in line:
+            if actual_backend == "cpu":
+                actual_backend = "vulkan"
+    if actual_backend == "cpu" and gpu_layers and gpu_layers > 0 and backend_available:
+        actual_backend = backend_available
+    if actual_backend == "cpu" and device_requested == "cuda" and backend_available and pid:
+        try:
+            out = subprocess.check_output(
+                [
+                    "nvidia-smi",
+                    "--query-compute-apps=pid,used_memory",
+                    "--format=csv,noheader,nounits",
+                ],
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=3,
+            )
+            for row in out.splitlines():
+                parts = [p.strip() for p in row.split(",")]
+                if len(parts) >= 2 and int(parts[0]) == int(pid) and float(parts[1]) > 0:
+                    actual_backend = backend_available
+                    break
+        except Exception:
+            pass
+    if actual_backend != "cpu" and total_layers is None:
+        arch_key = _active_registry_entry().get("arch")
+        arch_layers = (LLM_ARCHITECTURES.get(arch_key) or {}).get("layers") if arch_key else None
+        if arch_layers:
+            total_layers = int(arch_layers)
+            if gpu_layers is None:
+                gpu_layers = total_layers
+    if device_requested == "cuda" and (actual_backend == "cpu" or gpu_layers == 0):
+        print(
+            "[LLM] WARNING: CUDA offload requested, but llama-server reports "
+            f"backend={actual_backend}, gpu_layers={gpu_layers}/{total_layers}."
+        )
+    else:
+        print(
+            f"[LLM] GPU offload verified: backend={actual_backend}, "
+            f"layers={gpu_layers}/{total_layers}"
+        )
+    return {
+        "backend": actual_backend,
+        "gpu_layers_offloaded": gpu_layers,
+        "total_layers": total_layers,
+        "device_requested": device_requested,
+        "device_actual": actual_backend if actual_backend != "cpu" else "cpu",
+    }
+
+
 def _unload_inner():
     global _process, _model_id, _device, _server_port, _vision_available
+    global _last_load_ms, _offload_info, _prompt_cache_sys_hash
     _cancel_idle_timer()
+    dead_pid = None
+    old_model = _model_id
     if _process is not None:
+        dead_pid = _process.pid
         try:
             _process.terminate()
             _process.wait(timeout=10)
@@ -2400,6 +2654,16 @@ def _unload_inner():
     _device = ""
     _server_port = 0
     _vision_available = False
+    _last_load_ms = None
+    _offload_info = {}
+    _prompt_cache_sys_hash = None
+    if dead_pid:
+        try:
+            from services import model_lifecycle
+            model_lifecycle.unregister_owned_gpu_pid(dead_pid)
+            model_lifecycle.record_lifecycle_event("llm", "unload", model_id=old_model)
+        except Exception:
+            pass
     gc.collect()
 
 
@@ -2530,11 +2794,14 @@ def generate(
     else:
         messages.append({"role": "user", "content": prompt})
 
+    use_prefix_cache = _should_reuse_prompt_cache(system_prompt)
     payload = {
         "messages": messages,
         "max_tokens": total_tokens,
-        "cache_prompt": False,  # Disable prompt caching — system prompt changes between calls (LoRA hints, etc.)
+        "cache_prompt": use_prefix_cache,
     }
+    if use_prefix_cache:
+        payload["id_slot"] = 0
     # Apply caller penalties first, then model/mode defaults. Registry values
     # intentionally win (for example Qwen3.8 uses different official sampling
     # profiles in thinking and non-thinking mode).
@@ -2769,12 +3036,15 @@ def generate_streaming(
     else:
         messages.append({"role": "user", "content": prompt})
 
+    use_prefix_cache = _should_reuse_prompt_cache(system_prompt)
     payload = {
         "messages": messages,
         "max_tokens": total_tokens,
         "stream": True,
-        "cache_prompt": False,  # Disable prompt caching — system prompt changes between calls
+        "cache_prompt": use_prefix_cache,
     }
+    if use_prefix_cache:
+        payload["id_slot"] = 0
     if _provider in ("local", "openai"):
         payload["stream_options"] = {"include_usage": True}
     # Apply caller's penalty values FIRST so they're in the payload

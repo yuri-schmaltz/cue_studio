@@ -448,6 +448,7 @@ class BasePlanner(ABC):
         # 12B looped 96K chars of pseudo-JSON straight through it).
         # Thinking goes OFF here (grammar requires it; see llm_service).
         print("[Planner] JSON parse failed, retrying with fix prompt + JSON grammar...")
+        retry_t0 = time.monotonic() if "time" in globals() else __import__("time").monotonic()
         fix_prompt = (
             "Your previous response was not valid JSON. "
             "Please output ONLY a JSON array of objects. "
@@ -477,6 +478,13 @@ class BasePlanner(ABC):
             retry_kwargs.pop("enable_thinking", None)
             retry_kwargs["thinking_budget"] = 2048
             response2 = gen_fn(**retry_kwargs)
+        finally:
+            try:
+                from services import llm_service as _llm_svc
+                _mono = time.monotonic() if "time" in globals() else __import__("time").monotonic()
+                _llm_svc.record_retry_telemetry((_mono - retry_t0) * 1000.0)
+            except Exception:
+                pass
         parsed2 = self._parse_json_response(response2)
         if parsed2 is not None:
             return parsed2

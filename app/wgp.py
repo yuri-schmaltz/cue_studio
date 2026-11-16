@@ -213,6 +213,8 @@ def clear_gen_cache():
 
 def release_model():
     global wan_model, offloadobj, reload_needed
+    _rel_t0 = time.time()
+    _old_model = globals().get("transformer_type")
     wan_model = None
     clear_gen_cache()
     if "_cache" in offload.shared_state:
@@ -223,6 +225,16 @@ def release_model():
     offload.flush_torch_caches()
     gc.collect()
     reload_needed = True
+    try:
+        from services import model_lifecycle
+        model_lifecycle.record_lifecycle_event(
+            "video",
+            "unload",
+            model_id=_old_model,
+            duration_ms=(time.time() - _rel_t0) * 1000.0,
+        )
+    except Exception:
+        pass
 def get_unique_id():
     global unique_id  
     with unique_id_lock:
@@ -7535,12 +7547,25 @@ def generate_video(
             send_cmd("status", f"Downloading model {_model_label} (first use, may take several minutes)...")
         else:
             send_cmd("status", f"Loading model {_model_label}...")
+        _load_t0 = time.time()
         wan_model, offloadobj = load_models(
             model_type,
             override_profile,
             output_type=output_type,
             **model_kwargs,
         )
+        try:
+            from services import model_lifecycle
+            _stage = "image" if str(output_type or "") == "image" else "video"
+            model_lifecycle.record_lifecycle_event(
+                _stage,
+                "load",
+                model_id=model_type,
+                duration_ms=(time.time() - _load_t0) * 1000.0,
+                detail=f"profile={override_profile}",
+            )
+        except Exception:
+            pass
         send_cmd("status", "Model loaded")
         send_cmd("refresh_models", get_unique_id())
         reload_needed=  False
