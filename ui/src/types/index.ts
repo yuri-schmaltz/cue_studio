@@ -471,6 +471,38 @@ export interface OomInfo {
   message: string
 }
 
+export interface ErrorDiagnosticAction {
+  id: string
+  label: string
+  params?: Record<string, unknown>
+}
+
+export interface ErrorDiagnosticInfo {
+  schema_version?: number
+  category:
+    | 'cuda_oom'
+    | 'ram_oom'
+    | 'invalid_media'
+    | 'disk_full'
+    | 'cancelled'
+    | 'interrupted'
+    | 'model_missing'
+    | 'lora_mismatch'
+    | 'llm_error'
+    | 'network'
+    | 'unknown'
+    | string
+  cause: string
+  phase: string
+  clip_index: number | null
+  job_id: string | null
+  pipeline_id: string | null
+  recoverable: boolean
+  suggested_action: string
+  actions?: ErrorDiagnosticAction[]
+  technical_details?: string
+}
+
 export interface GenerationJob {
   id: string
   /** Direct submissions stay visible while the backend is queued/planning. */
@@ -486,6 +518,8 @@ export interface GenerationJob {
   error: string | null
   /** Present only on failed jobs that look like CUDA OOMs (see OomInfo). */
   oomInfo?: OomInfo | null
+  /** Structured diagnostic metadata for any failure/cancellation. */
+  errorInfo?: ErrorDiagnosticInfo | null
   /** Exact prompts assigned to an in-flight H3 sliding-window generation. */
   h3WindowPlan?: H3WindowPlan | null
   /** Adaptive video ETA fields; omitted for image/audio/tool jobs. */

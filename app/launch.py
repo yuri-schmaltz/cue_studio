@@ -10168,6 +10168,21 @@ async def select_pipeline_scene_take(pid: str, clip_index: int, request: Request
 
 # ── Director Pipeline Re-run ──────────────────────────────────────────────
 
+@api.get("/api/v1/director/pipelines/{pid}/repair/preview")
+def preview_saved_pipeline_repair(pid: str):
+    """Return a non-destructive preview of what a repair/resume will reuse vs regenerate."""
+    _init_pipeline()
+    from services.director_pipeline import preview_pipeline_repair
+    base = _projects_root()
+    try:
+        return preview_pipeline_repair(base, pid)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=404)
+    except Exception as exc:
+        traceback.print_exc()
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
 @api.post("/api/v1/director/pipelines/{pid}/repair")
 def repair_saved_pipeline(pid: str):
     """Start a browser-independent missing-media repair and final rejoin."""
@@ -23772,6 +23787,7 @@ def _run_sfx_generation(job: dict, raw_params: dict, start_time: float):
         # Tag the failure with OOM info if applicable so the UI can
         # surface the OOM recovery banner. detect_oom returns None
         # for non-OOM failures, in which case oom_info stays absent.
+        _oom = None
         try:
             from services.oom_detect import detect_oom
             _coef = float(wgp.server_config.get("vram_safety_coefficient", 0.80))
@@ -23780,6 +23796,17 @@ def _run_sfx_generation(job: dict, raw_params: dict, start_time: float):
                 failure_updates["oom_info"] = _oom
         except Exception:
             pass  # Never fail a failure handler
+        try:
+            from services.error_diagnostics import build_error_diagnostic
+            failure_updates["error_info"] = build_error_diagnostic(
+                e,
+                phase=job.get("phase") or "audio_gen",
+                job_id=job.get("id"),
+                pipeline_id=(job.get("params") or {}).get("_director_pipeline_id") if isinstance(job.get("params"), dict) else None,
+                oom_info=_oom,
+            )
+        except Exception:
+            pass
         finish_job(job, "failed", **failure_updates)
         return False
 
@@ -26232,6 +26259,17 @@ def _run_generation(job_id: str, *, finalize: bool = True) -> bool:
                         except Exception:
                             _err_text = str(getattr(data, "message", None) or data or "Generation failed").strip() or "Generation failed"
                             error_updates = {"error": _err_text, "message": f"Error: {_err_text}"}
+                        try:
+                            from services.error_diagnostics import build_error_diagnostic
+                            error_updates["error_info"] = build_error_diagnostic(
+                                data,
+                                phase=job.get("phase") or "video_gen",
+                                job_id=job.get("id"),
+                                pipeline_id=(job.get("params") or {}).get("_director_pipeline_id") if isinstance(job.get("params"), dict) else None,
+                                oom_info=error_updates.get("oom_info"),
+                            )
+                        except Exception:
+                            pass
                         update_job(job, **error_updates)
                     elif cmd == "progress":
                         if isinstance(data, list) and len(data) >= 2:
@@ -27343,6 +27381,21 @@ def _run_generation(job_id: str, *, finalize: bool = True) -> bool:
                 )
 
             resolved_error = None if success else (job.get("error") or failure_reason)
+            terminal_error_info = None
+            if not success:
+                terminal_error_info = job.get("error_info")
+                if terminal_error_info is None and resolved_error:
+                    try:
+                        from services.error_diagnostics import build_error_diagnostic
+                        terminal_error_info = build_error_diagnostic(
+                            resolved_error,
+                            phase=job.get("phase") or "video_gen",
+                            job_id=job.get("id"),
+                            pipeline_id=(job.get("params") or {}).get("_director_pipeline_id") if isinstance(job.get("params"), dict) else None,
+                            oom_info=job.get("oom_info"),
+                        )
+                    except Exception:
+                        pass
             finish_job(
                 job,
                 "completed" if success else "failed",
@@ -27352,6 +27405,7 @@ def _run_generation(job_id: str, *, finalize: bool = True) -> bool:
                 phase="",
                 message="Done" if success else resolved_error,
                 error=resolved_error,
+                error_info=terminal_error_info,
             )
             return success and job.get("status") == "completed"
 
@@ -27362,12 +27416,24 @@ def _run_generation(job_id: str, *, finalize: bool = True) -> bool:
                 "message": f"Error: {e}",
             }
             # Tag with OOM info — see _run_sfx_generation for rationale.
+            _oom = None
             try:
                 from services.oom_detect import detect_oom
                 _coef = float(wgp.server_config.get("vram_safety_coefficient", 0.80))
                 _oom = detect_oom(e, _coef)
                 if _oom:
                     failure_updates["oom_info"] = _oom
+            except Exception:
+                pass
+            try:
+                from services.error_diagnostics import build_error_diagnostic
+                failure_updates["error_info"] = build_error_diagnostic(
+                    e,
+                    phase=job.get("phase") or "video_gen",
+                    job_id=job.get("id"),
+                    pipeline_id=(job.get("params") or {}).get("_director_pipeline_id") if isinstance(job.get("params"), dict) else None,
+                    oom_info=_oom,
+                )
             except Exception:
                 pass
             finish_job(job, "failed", **failure_updates)
@@ -28253,6 +28319,7 @@ def get_status(job_id: str):
         "message": j["message"],
         "output_files": j["output_files"],
         "error": j["error"],
+        "error_info": j.get("error_info"),
         # Present only on failed jobs that look like CUDA OOMs. UI
         # renders the OOM recovery banner when this is non-null.
         "oom_info": j.get("oom_info"),
@@ -28417,6 +28484,7 @@ def list_jobs():
                 "message": j["message"],
                 "output_files": j["output_files"],
                 "error": j["error"],
+                "error_info": j.get("error_info"),
                 "oom_info": j.get("oom_info"),
                 "created_at": j.get("created_at", 0),
                 **_job_eta_response_fields(j),

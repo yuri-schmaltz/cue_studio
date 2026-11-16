@@ -127,7 +127,14 @@ function Wizard({ project }: { project: string }) {
         <details><summary>Advanced options (optional)</summary><DirectorGenerationOptions embedded /></details>
       </div>}
       {step === 4 && <div className="wizard-fields">
-        {!running && !paused && !completed && <><p>Production plans the scenes, creates the storyboard and generates videos. Reviews appear here for approval.</p><button className="wizard-button primary" disabled={!briefReady || busy} onClick={() => void start()}>Start guided production</button></>}
+        {!running && !paused && !completed && <><p>Production plans the scenes, creates the storyboard and generates videos. Reviews appear here for approval.</p>
+          <div className="flex flex-wrap gap-2">
+            {s.pid && (s.status?.status === 'failed' || s.status?.status === 'cancelled') && (
+              <button className="wizard-button primary" disabled={busy} onClick={() => void perform(() => actions.resumePipeline(s.pid!))}>Resume interrupted production</button>
+            )}
+            <button className={s.pid && (s.status?.status === 'failed' || s.status?.status === 'cancelled') ? 'wizard-button' : 'wizard-button primary'} disabled={!briefReady || busy} onClick={() => void start()}>Start guided production</button>
+          </div>
+        </>}
         {running && <p role="status">{s.status?.progress?.message || s.message || 'Preparing production…'}</p>}
         {paused ? <div className="wizard-review"><DirectorReview /></div> : s.pid ? <div className="wizard-plan"><DirectorPlanColumn /></div> : null}
         {completed && <p className="text-emerald-400">Production completed. Continue to watch and finish.</p>}

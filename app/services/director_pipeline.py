@@ -12,6 +12,7 @@ Controlled by feature flags in params or server config.
 
 from .director_inputs import validate_director_inputs
 
+import hashlib
 import os
 import copy
 import re
@@ -163,6 +164,27 @@ def _get_director_negative_prompt(pid: Optional[str]) -> str:
 
 class PipelineBusyError(RuntimeError):
     """Raised when a Dashboard mutation conflicts with active pipeline work."""
+
+
+class PipelineJobFailedError(RuntimeError):
+    """Carries worker/job structured diagnostics across _submit_and_wait."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        job_id: Optional[str] = None,
+        phase: Optional[str] = None,
+        clip_index: Optional[int] = None,
+        oom_info: Optional[dict] = None,
+        error_info: Optional[dict] = None,
+    ) -> None:
+        super().__init__(message)
+        self.job_id = job_id
+        self.phase = phase
+        self.clip_index = clip_index
+        self.oom_info = oom_info
+        self.error_info = error_info
 
 
 class DirectorModelCompatibilityError(ValueError):
@@ -1278,6 +1300,9 @@ def _save_pipeline_state_locked(pid: str) -> bool:
             "tag": (p.get("_clip_tags", []) or [])[i] if i < len(p.get("_clip_tags", [])) else None,
             "image_gen_time_sec": clip_timings.get(f"image_{i}"),
             "video_gen_time_sec": clip_timings.get(f"video_{i}"),
+            "image_signature": (p.get("_clip_image_signatures", {}) or {}).get(str(i)),
+            "video_signature": (p.get("_clip_video_signatures", {}) or {}).get(str(i)),
+            "media_validation": (p.get("_clip_validations", {}) or {}).get(str(i)),
         }
         history = (p.get("_scene_take_history") or {}).get(str(i), {})
         for kind in ("image", "video"):
@@ -1303,6 +1328,10 @@ def _save_pipeline_state_locked(pid: str) -> bool:
         "phase": p.get("phase"),
         "progress": copy.deepcopy(p.get("progress") or {}),
         "error": p.get("error"),
+        "error_info": copy.deepcopy(p.get("error_info")),
+        "oom_info": copy.deepcopy(p.get("oom_info")),
+        "master_validation": copy.deepcopy(p.get("master_validation")),
+        "master_stale": bool(p.get("master_stale", False)),
         "pause_reason": p.get("pause_reason"),
         "review_approvals": copy.deepcopy(p.get("review_approvals") or {}),
         "review_render_params": copy.deepcopy(p.get("review_render_params")),
@@ -2282,12 +2311,6 @@ def _rerun_clip_image_impl(out_dir: str, pid: str, clip_index: int, prompt_overr
     def _update(s):
         previous_clip = copy.deepcopy(s["clips"][clip_index])
         s["clips"][clip_index]["start_image_filename"] = new_filename
-        # A video generated from the previous start image is still useful
-        # history, but it no longer represents this clip's current inputs.
-        # Keep its filename for playback/ownership and mark it for regeneration.
-        s["clips"][clip_index]["video_stale"] = bool(
-            s["clips"][clip_index].get("video_filename")
-        )
         if prompt_override:
             s["clips"][clip_index]["image_prompt"] = prompt_override
         if anchor_to_persist:
@@ -2297,6 +2320,15 @@ def _rerun_clip_image_impl(out_dir: str, pid: str, clip_index: int, prompt_overr
                 snapshot["generated_reference_image_filename"] = (
                     anchor_to_persist
                 )
+        img_sig, _ = _compute_clip_signatures(
+            s["clips"][clip_index],
+            _director_params_from_saved_state(s),
+            clip_index=clip_index,
+            previous_clip=s["clips"][clip_index - 1] if clip_index > 0 else None,
+            clip_dir=clip_out_dir,
+        )
+        s["clips"][clip_index]["image_signature"] = img_sig
+        invalidate_clip_dependencies(s, clip_index, reason="start_image_changed")
         record_take(previous_clip, s["clips"][clip_index], "image")
     _update_saved_pipeline(out_dir, pid, _update)
 
@@ -3166,10 +3198,40 @@ def _rerun_clip_video_impl(out_dir: str, pid: str, clip_index: int, prompt_overr
             "Video generation completed without a recorded output."
         )
 
+    planned_c = clip.get("planned_clip") or {}
+    expected_frames = None
+    try:
+        raw_frames = planned_c.get("duration_frames") or video_length
+        expected_frames = int(raw_frames) if raw_frames else None
+    except (TypeError, ValueError):
+        expected_frames = None
+    clip_validation_profile = _validation_profile_for_pipeline(
+        params, is_master=False, clip_count=len(clips), expected_frames=expected_frames,
+    )
+    clip_media_path = os.path.join(clip_out_dir, new_filename)
+    approved_video = clip.get("video_filename")
+    quarantine_target = (
+        os.path.join(clip_out_dir, approved_video)
+        if approved_video and approved_video != new_filename
+        else clip_media_path
+    )
+    validation_receipt = _validate_pipeline_video_file(
+        clip_media_path,
+        profile=clip_validation_profile,
+        expected_frames=expected_frames,
+        expected_fps=fps,
+        clip_index=clip_index,
+        keep_failed=True,
+        quarantine_destination=quarantine_target,
+    )
+
     def _update(s):
         previous_clip = copy.deepcopy(s["clips"][clip_index])
         s["clips"][clip_index]["video_filename"] = new_filename
         s["clips"][clip_index]["video_stale"] = False
+        s["clips"][clip_index]["stale_reason"] = None
+        s["clips"][clip_index]["continuity_stale"] = False
+        s["clips"][clip_index]["continuity_notice"] = None
         s["clips"][clip_index]["video_prompt"] = prompt
         s["clips"][clip_index]["_director_vocal_contract"] = (
             prompt_plan.get("_director_vocal_contract")
@@ -3187,6 +3249,21 @@ def _rerun_clip_video_impl(out_dir: str, pid: str, clip_index: int, prompt_overr
         ):
             if prompt_plan.get(key) is not None:
                 s["clips"][clip_index][key] = prompt_plan.get(key)
+        if validation_receipt is not None:
+            s["clips"][clip_index]["media_validation"] = _compact_validation_summary(validation_receipt)
+        img_sig, vid_sig = _compute_clip_signatures(
+            s["clips"][clip_index],
+            _director_params_from_saved_state(s),
+            clip_index=clip_index,
+            previous_clip=s["clips"][clip_index - 1] if clip_index > 0 else None,
+            clip_dir=clip_out_dir,
+        )
+        s["clips"][clip_index]["image_signature"] = img_sig
+        s["clips"][clip_index]["video_signature"] = vid_sig
+        if len(s["clips"]) >= 2:
+            s["master_stale"] = True
+        if previous_clip.get("video_filename") != new_filename:
+            _notify_continuity_successors(s, clip_index, reason="predecessor_video_changed")
         if new_filename not in s.get("output_files", []):
             s.setdefault("output_files", []).append(new_filename)
         s["video_execution_profile"] = execution_profile
@@ -3202,7 +3279,11 @@ def _rerun_clip_video_impl(out_dir: str, pid: str, clip_index: int, prompt_overr
         record_take(previous_clip, s["clips"][clip_index], "video")
     _update_saved_pipeline(out_dir, pid, _update)
 
-    return {"filename": new_filename, "clip_index": clip_index}
+    return {
+        "filename": new_filename,
+        "clip_index": clip_index,
+        "validation": _compact_validation_summary(validation_receipt) if validation_receipt else None,
+    }
 
 
 _DIRECTOR_SINGLE_ASSET_KEYS = (
@@ -3922,17 +4003,448 @@ def _rejoin_clips_impl(out_dir: str, pid: str) -> dict:
         )
         if not ok or not os.path.isfile(output_path):
             raise RuntimeError("ffmpeg concatenation failed (see server log for the clip that broke it)")
+        rejoin_params = _director_params_from_saved_state(state)
+        total_expected_frames = sum(
+            int((c.get("planned_clip") or {}).get("duration_frames") or 0)
+            for c in clips
+        ) or None
+        exec_profile = state.get("video_execution_profile") or {}
+        expected_fps = float(exec_profile.get("fps") or 24.0)
+        master_receipt = _validate_pipeline_video_file(
+            output_path,
+            profile="multiclip",
+            expected_frames=total_expected_frames,
+            expected_fps=expected_fps,
+            keep_failed=True,
+            quarantine_destination=output_path,
+        )
         print(f"[Pipeline] Rejoined {len(video_files)} clips -> {output_name}")
 
         # Update pipeline state
         def _update(s):
             if output_name not in s.get("output_files", []):
                 s.setdefault("output_files", []).append(output_name)
+            s["master_stale"] = False
+            if master_receipt is not None:
+                s["master_validation"] = _compact_validation_summary(master_receipt)
         _update_saved_pipeline(out_dir, pid, _update)
 
-        return {"filename": output_name}
+        return {
+            "filename": output_name,
+            "validation": _compact_validation_summary(master_receipt) if master_receipt else None,
+        }
     except Exception as e:
         raise RuntimeError(f"Rejoin failed: {e}")
+
+
+def _validation_profile_for_pipeline(
+    params: dict,
+    *,
+    is_master: bool = False,
+    clip_count: int = 1,
+    expected_frames: Optional[int] = None,
+) -> str:
+    if is_master and clip_count >= 2:
+        return "multiclip"
+    if clip_count == 1 and (expected_frames is not None and expected_frames <= 90):
+        return "smoke_3s"
+    return "take" if not is_master else "multiclip"
+
+
+def _compact_validation_summary(receipt: Optional[dict]) -> Optional[dict]:
+    if not isinstance(receipt, dict):
+        return None
+    measured = receipt.get("measured") or {}
+    video = measured.get("video") or {}
+    audio = measured.get("audio") or {}
+    return {
+        "status": receipt.get("status"),
+        "passed": bool(receipt.get("passed")),
+        "profile": receipt.get("profile"),
+        "validated_at": receipt.get("validated_at"),
+        "frames": video.get("decoded_frames") or video.get("nb_frames"),
+        "duration_sec": video.get("duration"),
+        "resolution": (
+            f"{video.get('width')}x{video.get('height')}"
+            if video.get("width") and video.get("height")
+            else None
+        ),
+        "audio_duration_sec": audio.get("duration") if audio else None,
+        "av_drift_sec": measured.get("av_drift_sec"),
+        "reasons": list(receipt.get("reasons") or []),
+    }
+
+
+def _validate_pipeline_video_file(
+    video_path: str,
+    *,
+    profile: str = "take",
+    expected_frames: Optional[int] = None,
+    expected_fps: Optional[float] = None,
+    require_audio: bool = False,
+    clip_index: Optional[int] = None,
+    keep_failed: bool = True,
+    quarantine_destination: Optional[str] = None,
+) -> Optional[dict]:
+    """Validate a pipeline clip or master MP4 via ffprobe and persist its receipt."""
+    from services.media_publication import (
+        MediaValidationError,
+        quarantine_failed_media,
+        validate_media_contract,
+        validation_receipt_path,
+        _write_json_atomic,
+    )
+    receipt_file = validation_receipt_path(video_path)
+    try:
+        return validate_media_contract(
+            video_path,
+            profile=profile,
+            expected_frames=expected_frames,
+            expected_fps=expected_fps,
+            require_audio=require_audio,
+            receipt_path=receipt_file,
+        )
+    except MediaValidationError as exc:
+        if keep_failed:
+            q_path = quarantine_failed_media(
+                video_path,
+                destination=quarantine_destination or video_path,
+            )
+            if q_path is not None and isinstance(exc.receipt, dict):
+                exc.receipt["quarantined_path"] = str(q_path)
+                exc.quarantined_path = str(q_path)
+                _write_json_atomic(receipt_file, exc.receipt)
+        raise
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or str(exc)).strip()
+        receipt = {
+            "schema_version": 1,
+            "profile": profile,
+            "passed": False,
+            "status": "failed",
+            "reasons": [f"ffprobe failed: {detail[:240] or 'corrupt or unreadable media'}"],
+            "artifact": {"path": str(video_path), "filename": os.path.basename(video_path)},
+        }
+        if keep_failed:
+            q_path = quarantine_failed_media(
+                video_path,
+                destination=quarantine_destination or video_path,
+            )
+            if q_path is not None:
+                receipt["quarantined_path"] = str(q_path)
+        _write_json_atomic(receipt_file, receipt)
+        raise MediaValidationError(
+            receipt["reasons"][0],
+            reasons=receipt["reasons"],
+            receipt=receipt,
+            artifact_path=str(video_path),
+            quarantined_path=receipt.get("quarantined_path"),
+        ) from exc
+
+
+def _file_fingerprint(path: Optional[str]) -> str:
+    if not path or not os.path.isfile(path):
+        return ""
+    try:
+        st = os.stat(path)
+        return f"{os.path.basename(path)}:{st.st_size}:{int(st.st_mtime_ns)}"
+    except OSError:
+        return os.path.basename(path)
+
+
+def _compute_clip_signatures(
+    clip_or_plan: dict,
+    params: dict,
+    *,
+    clip_index: int = 0,
+    previous_clip: Optional[dict] = None,
+    clip_dir: Optional[str] = None,
+) -> tuple[str, str]:
+    """Compute deterministic (image_signature, video_signature) for invalidation tracking."""
+    ref_image = params.get("reference_image_path")
+    char_refs = params.get("character_ref_paths") or []
+    loc_refs = params.get("location_ref_paths") or []
+    img_payload = {
+        "image_prompt": clip_or_plan.get("image_prompt") or "",
+        "image_model": params.get("image_model") or "",
+        "resolution": (params.get("image_params") or {}).get("resolution") or "",
+        "reference": _file_fingerprint(ref_image),
+        "char_refs": [_file_fingerprint(p) for p in char_refs if p],
+        "loc_refs": [_file_fingerprint(p) for p in loc_refs if p],
+        "prev_image": (
+            (previous_clip or {}).get("start_image_filename")
+            if clip_or_plan.get("image_source") == "previous" and previous_clip
+            else ""
+        ),
+    }
+    img_sig = hashlib.sha256(
+        json.dumps(img_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()[:16]
+
+    start_img = clip_or_plan.get("start_image_filename") or ""
+    start_fp = (
+        _file_fingerprint(os.path.join(clip_dir, start_img))
+        if clip_dir and start_img
+        else start_img
+    )
+    planned = clip_or_plan.get("planned_clip") or {}
+    vid_payload = {
+        "video_prompt": clip_or_plan.get("video_prompt") or "",
+        "window_prompts": clip_or_plan.get("window_prompts") or [],
+        "keyframe_prompts": clip_or_plan.get("keyframe_prompts") or [],
+        "duration_frames": planned.get("duration_frames"),
+        "start_image": start_fp,
+        "video_model": params.get("video_model") or "",
+        "resolution": (params.get("video_params") or {}).get("resolution") or "",
+        "audio": _file_fingerprint(params.get("audio_path")),
+        "continuity_prev": (
+            (previous_clip or {}).get("video_filename")
+            if previous_clip
+            and _director_same_logical_scene(
+                previous_clip,
+                (previous_clip or {}).get("planned_clip") or {},
+                clip_or_plan,
+                planned,
+            )
+            else ""
+        ),
+    }
+    vid_sig = hashlib.sha256(
+        json.dumps(vid_payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()[:16]
+    return img_sig, vid_sig
+
+
+def _notify_continuity_successors(
+    state: dict,
+    clip_index: int,
+    *,
+    reason: str = "predecessor_changed",
+) -> list[int]:
+    """Flag downstream continuity-linked shots when a predecessor changes."""
+    clips = state.get("clips") or []
+    if not isinstance(clips, list) or clip_index < 0 or clip_index >= len(clips):
+        return []
+    params = _director_params_from_saved_state(state)
+    seamless = bool(params.get("seamless", False))
+    policy = _saved_pipeline_shot_image_policy(state)
+    uses_shot_images = shot_images_required(policy)
+    affected: list[int] = []
+    anchor_clip = clips[clip_index]
+    for succ_idx in range(clip_index + 1, len(clips)):
+        succ = clips[succ_idx]
+        if not isinstance(succ, dict):
+            continue
+        prev = clips[succ_idx - 1] if succ_idx > 0 else anchor_clip
+        prev_plan = (prev or {}).get("planned_clip") or {}
+        succ_plan = succ.get("planned_clip") or {}
+        is_same_scene = _director_same_logical_scene(
+            prev or {}, prev_plan, succ, succ_plan
+        )
+        chain_image = succ.get("image_source") == "previous"
+        direct_continuation = (
+            seamless
+            or chain_image
+            or (not uses_shot_images and is_same_scene)
+        )
+        if not direct_continuation and not is_same_scene:
+            continue
+        if succ.get("video_filename") or succ.get("start_image_filename"):
+            succ["continuity_stale"] = True
+            succ["continuity_notice"] = (
+                f"Clip {clip_index + 1} changed ({reason}); review or regenerate clip {succ_idx + 1} for continuity."
+            )
+            if direct_continuation and succ.get("video_filename"):
+                succ["video_stale"] = True
+                succ["stale_reason"] = f"continuity:{reason}"
+            affected.append(succ_idx)
+    return affected
+
+
+def invalidate_clip_dependencies(
+    state: dict,
+    clip_index: int,
+    *,
+    reason: str = "input_changed",
+) -> list[int]:
+    """Mark target clip and affected downstream artifacts stale after an edit/rerun."""
+    clips = state.get("clips") or []
+    if not isinstance(clips, list) or clip_index < 0 or clip_index >= len(clips):
+        return []
+    clip = clips[clip_index]
+    if clip.get("video_filename"):
+        clip["video_stale"] = True
+        clip["stale_reason"] = reason
+    if len(clips) >= 2:
+        state["master_stale"] = True
+    return _notify_continuity_successors(state, clip_index, reason=reason)
+
+
+def update_clip_inputs(
+    out_dir: str,
+    pid: str,
+    clip_index: int,
+    *,
+    image_prompt: Optional[str] = None,
+    video_prompt: Optional[str] = None,
+) -> dict:
+    """Update a clip's saved prompts and invalidate downstream dependencies."""
+    if clip_index < 0:
+        raise ValueError(f"Invalid clip index {clip_index}")
+    affected: list[int] = []
+    updated_clip: dict = {}
+
+    def _update(s):
+        nonlocal affected, updated_clip
+        clips = s.get("clips") or []
+        if clip_index >= len(clips):
+            raise ValueError(f"Clip {clip_index} out of range")
+        clip = clips[clip_index]
+        changed = False
+        if image_prompt is not None and image_prompt != clip.get("image_prompt"):
+            clip["image_prompt"] = image_prompt
+            changed = True
+        if video_prompt is not None and video_prompt != clip.get("video_prompt"):
+            clip["video_prompt"] = video_prompt
+            changed = True
+        if changed:
+            reason = "prompt_changed"
+            affected = invalidate_clip_dependencies(s, clip_index, reason=reason)
+        img_sig, vid_sig = _compute_clip_signatures(
+            clip,
+            _director_params_from_saved_state(s),
+            clip_index=clip_index,
+            previous_clip=clips[clip_index - 1] if clip_index > 0 else None,
+        )
+        clip["image_signature"] = img_sig
+        clip["video_signature"] = vid_sig
+        updated_clip = copy.deepcopy(clip)
+
+    if not _update_saved_pipeline(out_dir, pid, _update):
+        raise ValueError(f"Pipeline {pid} not found")
+    return {
+        "pipeline_id": pid,
+        "clip_index": clip_index,
+        "video_stale": bool(updated_clip.get("video_stale")),
+        "continuity_affected": affected,
+    }
+
+
+def _check_clip_video_valid_for_reuse(
+    video_path: str,
+    clip: dict,
+    params: dict,
+    *,
+    clip_index: int = 0,
+    clip_dir: Optional[str] = None,
+    clip_count: int = 1,
+) -> bool:
+    """Verify an existing clip video is non-stale and satisfies its F4 validation receipt."""
+    if not video_path or not os.path.isfile(video_path) or os.path.getsize(video_path) <= 0:
+        return False
+    if clip.get("video_stale"):
+        return False
+    mv = clip.get("media_validation")
+    if isinstance(mv, dict) and mv.get("passed") is False:
+        return False
+    from services.media_publication import (
+        MediaValidationError,
+        validate_media_contract,
+        validation_receipt_path,
+    )
+    receipt_file = validation_receipt_path(video_path)
+    if receipt_file.is_file():
+        try:
+            saved_receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
+            if saved_receipt.get("passed") is False:
+                return False
+            if saved_receipt.get("passed") is True:
+                return True
+        except Exception:
+            pass
+    planned_c = clip.get("planned_clip") or {}
+    expected_frames = None
+    try:
+        raw_frames = planned_c.get("duration_frames")
+        expected_frames = int(raw_frames) if raw_frames else None
+    except (TypeError, ValueError):
+        expected_frames = None
+    profile = _validation_profile_for_pipeline(
+        params, is_master=False, clip_count=clip_count, expected_frames=expected_frames,
+    )
+    try:
+        validate_media_contract(
+            video_path,
+            profile=profile,
+            expected_frames=expected_frames,
+            receipt_path=receipt_file,
+        )
+        return True
+    except (MediaValidationError, subprocess.CalledProcessError, OSError):
+        return False
+
+
+def preview_pipeline_repair(out_dir: str, pid: str) -> dict:
+    """Return a non-destructive preview of reused vs regenerated clips and reviews."""
+    state = load_pipeline_state(out_dir, pid)
+    if not state:
+        raise ValueError(f"Pipeline {pid} not found")
+    plan = _plan_pipeline_repair(out_dir, pid, state)
+    clips = state.get("clips") or []
+    img_set = set(plan["image_indices"])
+    vid_set = set(plan["video_indices"])
+    reused_images = [i for i in range(len(clips)) if i not in img_set and bool(clips[i].get("start_image_filename"))]
+    reused_videos = [i for i in range(len(clips)) if i not in vid_set and bool(clips[i].get("video_filename"))]
+    continuity_affected = [
+        i for i, c in enumerate(clips)
+        if isinstance(c, dict) and c.get("continuity_stale")
+    ]
+    stale_reasons = {
+        str(i): c.get("stale_reason")
+        for i, c in enumerate(clips)
+        if isinstance(c, dict) and c.get("stale_reason")
+    }
+    with _pipeline_lock:
+        active_repair = _pipeline_repairs.get(pid)
+        is_busy = bool(
+            pid in _pipeline_operations
+            or pid in _pipeline_threads
+            or active_repair is not None
+        )
+        active_op = (
+            "repair" if active_repair is not None
+            else "pipeline" if (pid in _pipeline_threads or pid in _pipeline_operations)
+            else None
+        )
+    per_clip = []
+    for i, c in enumerate(clips):
+        per_clip.append({
+            "index": i,
+            "image_action": "regenerate" if i in img_set else "reuse",
+            "video_action": "regenerate" if i in vid_set else "reuse",
+            "video_stale": bool(c.get("video_stale")),
+            "stale_reason": c.get("stale_reason"),
+            "continuity_stale": bool(c.get("continuity_stale")),
+            "continuity_notice": c.get("continuity_notice"),
+            "approved_video": c.get("video_filename"),
+        })
+    return {
+        "pipeline_id": pid,
+        "status": state.get("status"),
+        "busy": is_busy,
+        "active_operation": active_op,
+        "image_indices": plan["image_indices"],
+        "video_indices": plan["video_indices"],
+        "reused_images": reused_images,
+        "reused_videos": reused_videos,
+        "reused_reviews": list((state.get("review_approvals") or {}).keys()),
+        "continuity_affected": continuity_affected,
+        "stale_reasons": stale_reasons,
+        "should_rejoin": plan["should_rejoin"],
+        "master_stale": bool(state.get("master_stale")),
+        "total": plan["total"],
+        "per_clip": per_clip,
+    }
 
 
 def _plan_pipeline_repair(out_dir: str, pid: str, state: dict) -> dict:
@@ -3968,6 +4480,25 @@ def _plan_pipeline_repair(out_dir: str, pid: str, state: dict) -> dict:
             "video",
         )
     }
+    # Also mark clips whose existing file failed validation receipt as invalid.
+    for index, clip in enumerate(clips):
+        if index in invalid_videos or not isinstance(clip, dict):
+            continue
+        mv = clip.get("media_validation")
+        if isinstance(mv, dict) and mv.get("passed") is False:
+            invalid_videos.add(index)
+            continue
+        vname = clip.get("video_filename")
+        if vname:
+            from services.media_publication import validation_receipt_path
+            rpath = validation_receipt_path(os.path.join(clip_out_dir, vname))
+            if rpath.is_file():
+                try:
+                    rdata = json.loads(rpath.read_text(encoding="utf-8"))
+                    if rdata.get("passed") is False:
+                        invalid_videos.add(index)
+                except Exception:
+                    pass
     image_indices = sorted(invalid_images)
     video_indices = sorted(
         invalid_videos
@@ -4093,6 +4624,7 @@ def _finish_pipeline_repair(
     total: int,
     message: str,
     error: Optional[str] = None,
+    error_info: Optional[dict] = None,
     result_filename: Optional[str] = None,
 ) -> Optional[dict]:
     with control["state_lock"]:
@@ -4110,6 +4642,7 @@ def _finish_pipeline_repair(
             phase = "cancelled"
             message = "Repair cancelled"
             error = None
+            error_info = None
         return _persist_repair_state_unlocked(
             out_dir,
             pid,
@@ -4121,6 +4654,7 @@ def _finish_pipeline_repair(
             clip_index=None,
             message=message,
             error=error,
+            error_info=error_info,
             cancel_requested=cancel_requested,
             completed_at=time.time(),
             result_filename=result_filename,
@@ -4261,6 +4795,20 @@ def _run_pipeline_repair(
     except Exception as exc:
         print(f"[Pipeline {pid}] Repair failed: {exc}")
         traceback.print_exc()
+        repair_err_info = None
+        try:
+            from services.error_diagnostics import build_error_diagnostic
+            snap = control.get("snapshot") or {}
+            repair_err_info = build_error_diagnostic(
+                exc,
+                phase=getattr(exc, "phase", None) or snap.get("phase") or "repair",
+                clip_index=getattr(exc, "clip_index", None) if getattr(exc, "clip_index", None) is not None else snap.get("clip_index"),
+                job_id=getattr(exc, "job_id", None),
+                pipeline_id=pid,
+                oom_info=getattr(exc, "oom_info", None),
+            )
+        except Exception:
+            pass
         _finish_pipeline_repair(
             out_dir,
             pid,
@@ -4271,6 +4819,7 @@ def _run_pipeline_repair(
             total=total,
             message="Repair stopped after an error",
             error=str(exc),
+            error_info=repair_err_info,
         )
     finally:
         with _pipeline_lock:
@@ -4684,7 +5233,13 @@ def _submit_and_wait(
         if j["status"] == "failed":
             err = j.get("error") or "Generation failed"
             print(f"[Pipeline] Job {job_id} failed: {err}")
-            raise RuntimeError(err)
+            raise PipelineJobFailedError(
+                err,
+                job_id=job_id,
+                phase=j.get("phase"),
+                oom_info=j.get("oom_info"),
+                error_info=j.get("error_info"),
+            )
         # Backstop for stop_pipeline's abort: if the pipeline was cancelled
         # while this job runs (e.g. the job was submitted in the window
         # after the stop endpoint scanned _jobs), signal abort from here.
@@ -5092,6 +5647,25 @@ def get_pipeline_status(pid: str, out_dir: str) -> Optional[dict]:
             "Cue Studio no longer has a live worker for this Director run."
             if saved_status == "crashed" else None
         ),
+        "error_info": saved.get("error_info") or (
+            {
+                "schema_version": 1,
+                "category": "interrupted",
+                "cause": "Cue Studio no longer has a live worker for this Director run.",
+                "phase": saved.get("phase") or "unknown",
+                "clip_index": None,
+                "job_id": None,
+                "pipeline_id": pid,
+                "recoverable": True,
+                "suggested_action": "Run was interrupted before finishing. Resume to reuse completed stages.",
+                "actions": [{"id": "resume_pipeline", "label": "Resume production"}],
+                "technical_details": "Saved pipeline state remained active on disk after worker/server restart.",
+            }
+            if saved_status == "crashed" else None
+        ),
+        "oom_info": saved.get("oom_info"),
+        "master_validation": saved.get("master_validation"),
+        "master_stale": bool(saved.get("master_stale", False)),
         "pause_reason": saved.get("pause_reason"),
         "review_approvals": saved.get("review_approvals", {}),
         "review_render_params": saved.get("review_render_params"),
@@ -5979,8 +6553,16 @@ def _run_pipeline(pid: str, resume: bool = False):
             print(f"[Pipeline {pid}] Resume: reusing {len(clip_images)} start images — skipping image generation")
         else:
             if resume_images:
-                print(f"[Pipeline {pid}] Resume: saved start images missing on disk — regenerating")
-            clip_images, clip_keyframes = _run_image_generation(pid, params, clip_plans, out_dir=pipeline_out_dir, workspace=pipeline_workspace)
+                print(f"[Pipeline {pid}] Resume: reusing valid start images and regenerating missing ones")
+            clip_images, clip_keyframes = _run_image_generation(
+                pid,
+                params,
+                clip_plans,
+                out_dir=pipeline_out_dir,
+                workspace=pipeline_workspace,
+                existing_images=resume_images if resume else None,
+                existing_keyframes=p.get("_clip_keyframes") if resume else None,
+            )
 
         _update_pipeline(pid, clip_images=clip_images, _clip_keyframes=clip_keyframes)
         _save_pipeline_state(pid)  # Save after image generation
@@ -6002,7 +6584,62 @@ def _run_pipeline(pid: str, resume: bool = False):
         _update_pipeline(pid, phase="generating_video",
                          progress={"current": 0, "total": 1, "message": "Generating video...", "step": 0, "total_steps": 0})
 
-        output_files = _run_video_generation(pid, params, clip_plans, planned_clips, clip_images, clip_keyframes, out_dir=pipeline_out_dir, workspace=pipeline_workspace)
+        output_files = None
+        completed_clip_videos: list[str] = []
+        clip_validations: dict[str, dict] = {}
+        master_validation: Optional[dict] = None
+        resumed_video_slots = list(p.get("_clip_video_files") or []) if resume else []
+
+        # Selective multi-clip video resume: reuse already-completed F4-valid clip takes!
+        if (
+            resume
+            and not params.get("seamless", True)
+            and len(resumed_video_slots) == len(clip_plans)
+            and len(clip_plans) >= 2
+        ):
+            saved_state_on_disk = load_pipeline_state(pipeline_out_dir, pid) or {}
+            saved_clips_disk = saved_state_on_disk.get("clips") or []
+            reusable_indices: set[int] = set()
+            for idx, vname in enumerate(resumed_video_slots):
+                clip_meta = saved_clips_disk[idx] if idx < len(saved_clips_disk) else {}
+                if vname and _check_clip_video_valid_for_reuse(
+                    os.path.join(pipeline_out_dir, vname),
+                    clip_meta,
+                    params,
+                    clip_index=idx,
+                    clip_dir=pipeline_out_dir,
+                    clip_count=len(clip_plans),
+                ):
+                    reusable_indices.add(idx)
+            if reusable_indices:
+                missing_indices = [i for i in range(len(clip_plans)) if i not in reusable_indices]
+                print(
+                    f"[Pipeline {pid}] Selective resume: reusing {len(reusable_indices)} valid clip(s), "
+                    f"regenerating {len(missing_indices)} missing/stale clip(s): {[i + 1 for i in missing_indices]}"
+                )
+                for idx in missing_indices:
+                    if _pipelines[pid]["status"] == "cancelled":
+                        break
+                    _update_pipeline(pid, progress={
+                        "current": len(reusable_indices) + missing_indices.index(idx),
+                        "total": len(clip_plans),
+                        "message": f"Resuming clip {idx + 1} of {len(clip_plans)}...",
+                        "step": 0,
+                        "total_steps": 0,
+                    })
+                    res = _rerun_clip_video_impl(pipeline_out_dir, pid, idx)
+                    resumed_video_slots[idx] = res.get("filename") or ""
+                    if res.get("validation"):
+                        clip_validations[str(idx)] = res["validation"]
+                if _pipelines[pid]["status"] != "cancelled":
+                    completed_clip_videos = list(resumed_video_slots)
+                    rejoin_res = _rejoin_clips_impl(pipeline_out_dir, pid)
+                    joined_name = rejoin_res.get("filename") or ""
+                    master_validation = rejoin_res.get("validation")
+                    output_files = [f for f in completed_clip_videos if f] + ([joined_name] if joined_name else [])
+
+        if output_files is None:
+            output_files = _run_video_generation(pid, params, clip_plans, planned_clips, clip_images, clip_keyframes, out_dir=pipeline_out_dir, workspace=pipeline_workspace)
 
         # A Stop during the video phase lands here after the abort. Record
         # whatever clips finished (the Dashboard can rerun/rejoin them),
@@ -6020,17 +6657,100 @@ def _run_pipeline(pid: str, resume: bool = False):
             _save_pipeline_state(pid)
             return
 
-        completed_clip_videos = []
-        if not params.get("seamless", True):
+        if not params.get("seamless", True) and not completed_clip_videos:
             completed_clip_videos = _clip_video_slots(
                 output_files or [], len(clip_plans),
             )
+
+        # F4 validation gate before publishing pipeline as completed.
+        _update_pipeline(pid, phase="validation")
+        exec_profile = params.get("_director_video_execution_profile") or {}
+        expected_fps = float(exec_profile.get("fps") or 24.0)
+        for idx, vname in enumerate(completed_clip_videos):
+            if not vname:
+                continue
+            vpath = os.path.join(pipeline_out_dir, vname)
+            if not os.path.isfile(vpath):
+                continue
+            pc = planned_clips[idx] if idx < len(planned_clips) else {}
+            exp_frames = pc.get("duration_frames")
+            try:
+                exp_frames = int(exp_frames) if exp_frames else None
+            except (TypeError, ValueError):
+                exp_frames = None
+            c_profile = _validation_profile_for_pipeline(
+                params, is_master=False, clip_count=len(clip_plans), expected_frames=exp_frames,
+            )
+            receipt = _validate_pipeline_video_file(
+                vpath,
+                profile=c_profile,
+                expected_frames=exp_frames,
+                expected_fps=expected_fps,
+                clip_index=idx,
+                keep_failed=True,
+                quarantine_destination=vpath,
+            )
+            if receipt is not None:
+                clip_validations[str(idx)] = _compact_validation_summary(receipt)
+
+        if output_files:
+            master_name = output_files[-1]
+            master_path = os.path.join(pipeline_out_dir, master_name)
+            if os.path.isfile(master_path) and master_validation is None:
+                total_exp_frames = None
+                if len(clip_plans) == 1 and planned_clips:
+                    try:
+                        raw_f = (planned_clips[0] or {}).get("duration_frames")
+                        total_exp_frames = int(raw_f) if raw_f else None
+                    except (TypeError, ValueError):
+                        total_exp_frames = None
+                m_profile = _validation_profile_for_pipeline(
+                    params, is_master=True, clip_count=len(clip_plans), expected_frames=total_exp_frames,
+                )
+                m_receipt = _validate_pipeline_video_file(
+                    master_path,
+                    profile=m_profile,
+                    expected_frames=total_exp_frames,
+                    expected_fps=expected_fps,
+                    keep_failed=True,
+                    quarantine_destination=master_path,
+                )
+                if m_receipt is not None:
+                    master_validation = _compact_validation_summary(m_receipt)
+
+        clip_img_sigs: dict[str, str] = {}
+        clip_vid_sigs: dict[str, str] = {}
+        prev_snap: Optional[dict] = None
+        for idx, cp in enumerate(clip_plans):
+            c_snap = dict(cp)
+            if idx < len(planned_clips) and planned_clips[idx]:
+                c_snap["planned_clip"] = planned_clips[idx]
+            if idx < len(clip_images):
+                c_snap["start_image_filename"] = clip_images[idx]
+            if idx < len(completed_clip_videos):
+                c_snap["video_filename"] = completed_clip_videos[idx]
+            i_sig, v_sig = _compute_clip_signatures(
+                c_snap,
+                params,
+                clip_index=idx,
+                previous_clip=prev_snap,
+                clip_dir=pipeline_out_dir,
+            )
+            clip_img_sigs[str(idx)] = i_sig
+            clip_vid_sigs[str(idx)] = v_sig
+            prev_snap = c_snap
+
         completed = _update_pipeline(
             pid,
             status="completed",
             phase="completed",
             output_files=output_files,
             _clip_video_files=completed_clip_videos,
+            _clip_validations=clip_validations,
+            _clip_image_signatures=clip_img_sigs,
+            _clip_video_signatures=clip_vid_sigs,
+            master_validation=master_validation,
+            master_stale=False,
             _completed_at=time.time(),
             progress={
                 "current": 3, "total": 3, "message": "Done!",
@@ -6130,11 +6850,28 @@ def _run_pipeline(pid: str, resume: bool = False):
         })
         failed_progress.setdefault("current", 0)
         failed_progress.setdefault("total", 0)
+        _err_info = None
+        try:
+            from services.error_diagnostics import build_error_diagnostic
+            with _pipeline_lock:
+                _cur_p = _pipelines.get(pid) or {}
+                _cur_phase = _cur_p.get("phase")
+            _err_info = build_error_diagnostic(
+                e,
+                phase=getattr(e, "phase", None) or _cur_phase,
+                clip_index=getattr(e, "clip_index", None),
+                job_id=getattr(e, "job_id", None),
+                pipeline_id=pid,
+                oom_info=_oom_info or getattr(e, "oom_info", None),
+            )
+        except Exception:
+            pass
         _update_pipeline(
             pid,
             status="failed",
             error=str(e),
-            oom_info=_oom_info,
+            error_info=_err_info,
+            oom_info=_oom_info or getattr(e, "oom_info", None),
             _completed_at=time.time(),
             progress=failed_progress,
         )
@@ -6800,7 +7537,15 @@ def _run_planning_legacy(pid: str, params: dict, pipeline_type: str):
 
 # ── Image Generation Phase ──────────────────────────────────────────────
 
-def _run_image_generation(pid: str, params: dict, clip_plans: list[dict], out_dir: str = None, workspace: str = None) -> tuple[list[str], list[list[str]]]:
+def _run_image_generation(
+    pid: str,
+    params: dict,
+    clip_plans: list[dict],
+    out_dir: str = None,
+    workspace: str = None,
+    existing_images: Optional[list[str]] = None,
+    existing_keyframes: Optional[list[list[str]]] = None,
+) -> tuple[list[str], list[list[str]]]:
     """Generate start images and keyframe images per clip.
 
     Returns:
@@ -7110,6 +7855,28 @@ def _run_image_generation(pid: str, params: dict, clip_plans: list[dict], out_di
     for i, plan in enumerate(clip_plans):
         if _pipelines[pid]["status"] == "cancelled":
             return clip_images, clip_keyframes
+
+        # On partial resume, reuse an already generated valid image for this slot
+        reusable_img = (
+            existing_images[i]
+            if existing_images and i < len(existing_images)
+            else None
+        )
+        if (
+            reusable_img
+            and out_dir
+            and os.path.isfile(os.path.join(out_dir, reusable_img))
+            and os.path.getsize(os.path.join(out_dir, reusable_img)) > 0
+        ):
+            clip_images.append(reusable_img)
+            reusable_kfs = (
+                list(existing_keyframes[i])
+                if existing_keyframes and i < len(existing_keyframes)
+                else []
+            )
+            clip_keyframes.append(reusable_kfs)
+            image_count += 1
+            continue
 
         # ── Determine image source: original reference or previous scene's output ──
         image_source = plan.get("image_source", "original")

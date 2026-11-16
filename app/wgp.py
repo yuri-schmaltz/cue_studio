@@ -6386,9 +6386,16 @@ def concatenate_multi_clip_videos(
     clip_paths, output_path, audio_path=None, audio_start_sec=0.0,
     abort_callback=None, pad_audio=False, audio_duration_sec=None,
     video_duration_sec=None,
+    *,
+    profile="multiclip",
+    expected_frames=None,
+    expected_fps=None,
+    receipt_path=None,
+    keep_failed=True,
 ):
     """Join into a temporary file and publish only a validated complete video."""
-    from services.media_publication import publish_video
+    from services.media_publication import publish_video, validation_receipt_path
+    resolved_receipt = receipt_path if receipt_path is not None else validation_receipt_path(output_path)
     try:
         return publish_video(
             output_path,
@@ -6397,6 +6404,12 @@ def concatenate_multi_clip_videos(
                 abort_callback, pad_audio, audio_duration_sec, video_duration_sec,
             ),
             cancelled=abort_callback,
+            profile=profile,
+            expected_frames=expected_frames,
+            expected_fps=expected_fps,
+            expected_duration_sec=video_duration_sec,
+            receipt_path=resolved_receipt,
+            keep_failed=keep_failed,
         )
     except Exception as exc:
         print(f"[Multi-Clip] Video was not published: {exc}")
@@ -9494,13 +9507,15 @@ def generate_video(
                     if prefix_video.shape[1] > 1:
                         # remove sliding window overlapped frames at the beginning of the generation
                         sample = torch.cat([ prefix_video, sample[: , source_video_overlap_frames_count:]], dim = 1)
+                        prefix_audio_overlap_frames = source_video_overlap_frames_count
                     else:
                         # remove source video overlapped frames at the beginning of the generation if there is only a start frame
                         sample = torch.cat([ prefix_video[:, :-source_video_overlap_frames_count], sample], dim = 1)
+                        prefix_audio_overlap_frames = 0
                     prefix_video = None
                     guide_start_frame -= source_video_overlap_frames_count 
-                    if generated_audio is not None:
-                        generated_audio = truncate_audio( generated_audio, source_video_overlap_frames_count, 0, fps, output_audio_sampling_rate,)
+                    if generated_audio is not None and prefix_audio_overlap_frames > 0:
+                        generated_audio = truncate_audio( generated_audio, prefix_audio_overlap_frames, 0, fps, output_audio_sampling_rate,)
                 elif sliding_window and window_no > 1 and reuse_frames > 0:
                     # remove sliding window overlapped frames at the beginning of the generation
                     sample = sample[: , reuse_frames:]
@@ -9694,7 +9709,7 @@ def generate_video(
                     output_new_audio_temp_filepath = None
                     try:
                         new_audio_added_from_audio_start =  reset_control_aligment or full_generated_audio is not None # if not beginning of audio will be skipped
-                        source_audio_duration = source_video_frames_count / fps
+                        source_audio_duration = (source_video_frames_count / fps) if (video_source is not None and not fake_start_image) else 0
                         if any_mmaudio:
                             send_cmd("progress", [0, get_latest_status(state,"MMAudio Soundtrack Generation")])
                             from postprocessing.mmaudio.mmaudio import video_to_audio
@@ -10122,8 +10137,8 @@ def generate_video(
                             multi_clip_info.get("target_total_frames", 0) or 0
                         )
                         target_duration_sec = None
+                        target_fps = float(model_def.get("fps") or fps or 24)
                         if target_total_frames > 0:
-                            target_fps = float(model_def.get("fps") or fps or 24)
                             target_duration_sec = target_total_frames / max(1.0, target_fps)
                         if concatenate_multi_clip_videos(
                             clip_paths,
@@ -10131,6 +10146,9 @@ def generate_video(
                             concat_audio,
                             audio_start_sec=multi_clip_info.get("audio_start_sec", 0),
                             video_duration_sec=target_duration_sec,
+                            profile="multiclip",
+                            expected_frames=target_total_frames if target_total_frames > 0 else None,
+                            expected_fps=target_fps,
                         ):
                             print(f"[Multi-Clip] Concatenated video saved: {concat_path}")
                             with lock:

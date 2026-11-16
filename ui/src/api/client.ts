@@ -107,6 +107,8 @@ export interface ApiJobStatus {
   /** Present only on failed jobs that look like CUDA OOMs.
    *  See `OomInfo` in types/index.ts. */
   oom_info?: import('../types').OomInfo | null
+  /** Structured failure/interruption diagnostic metadata. */
+  error_info?: import('../types').ErrorDiagnosticInfo | null
   /** Adaptive video-generation ETA. Values are absent for non-video jobs. */
   current_clip?: number
   total_clips?: number
@@ -1108,6 +1110,10 @@ export interface PipelineStatus {
   /** Present only on failed pipelines that look like CUDA OOMs.
    *  See `OomInfo` in types/index.ts. */
   oom_info?: import('../types').OomInfo | null
+  /** Structured failure/interruption diagnostic metadata. */
+  error_info?: import('../types').ErrorDiagnosticInfo | null
+  master_validation?: Record<string, unknown> | null
+  master_stale?: boolean
   pause_reason: string | null
   review_render_params?: Record<string, unknown>
   creative_locks?: Record<string, string[]>
@@ -1248,6 +1254,44 @@ export async function resumePipeline(pid: string): Promise<void> {
     const body = await res.json().catch(() => ({ detail: 'Failed to resume pipeline' }))
     throw new Error(body.detail || 'Failed to resume pipeline')
   }
+}
+
+export interface PipelineRepairPreview {
+  pipeline_id: string
+  status: string
+  busy: boolean
+  active_operation: string | null
+  image_indices: number[]
+  video_indices: number[]
+  reused_images: number[]
+  reused_videos: number[]
+  reused_reviews: string[]
+  continuity_affected: number[]
+  stale_reasons: Record<string, string>
+  should_rejoin: boolean
+  master_stale: boolean
+  total: number
+  per_clip: Array<{
+    index: number
+    image_action: 'reuse' | 'regenerate'
+    video_action: 'reuse' | 'regenerate'
+    video_stale: boolean
+    stale_reason: string | null
+    continuity_stale: boolean
+    continuity_notice: string | null
+    approved_video: string | null
+  }>
+}
+
+export async function previewPipelineRepair(pid: string): Promise<PipelineRepairPreview> {
+  const res = await fetch(`${BASE}/api/v1/director/pipelines/${encodeURIComponent(pid)}/repair/preview`, {
+    cache: 'no-store',
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: 'Failed to preview repair' }))
+    throw new Error(body.error || 'Failed to preview repair')
+  }
+  return res.json()
 }
 
 // ── Recipes ──────────────────────────────────────────────────────────────

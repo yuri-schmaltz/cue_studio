@@ -3574,7 +3574,7 @@ export const useStore = create<AppState>((set, get, store) => ({
     const newJob: GenerationJob = {
       id: '', status: 'queued', progress: 0, step: 0, totalSteps: 0,
       phase: '', message: submittingMessage,
-      outputFiles: [], error: null, oomInfo: null,
+      outputFiles: [], error: null, oomInfo: null, errorInfo: null,
     }
     set(st => ({ isGenerating: true, jobs: [newJob, ...st.jobs] }))
 
@@ -3608,7 +3608,7 @@ export const useStore = create<AppState>((set, get, store) => ({
               ...j, status: status.status, progress: status.progress / 100,
               step: status.step, totalSteps: status.total_steps,
               phase: status.phase, message: status.message,
-              outputFiles: status.output_files, error: status.error, oomInfo: status.oom_info ?? null,
+              outputFiles: status.output_files, error: status.error, oomInfo: status.oom_info ?? null, errorInfo: status.error_info ?? null,
             }),
           }))
           if (status.status === 'running') get().refreshOutputs()
@@ -4054,6 +4054,7 @@ export const useStore = create<AppState>((set, get, store) => ({
             outputFiles: j.output_files,
             error: j.error,
             oomInfo: (j as { oom_info?: import('../types').OomInfo | null }).oom_info ?? null,
+            errorInfo: (j as { error_info?: import('../types').ErrorDiagnosticInfo | null }).error_info ?? null,
             h3WindowPlan: j.h3_window_plan ?? null,
             ..._adaptiveEtaJobFields(j),
           }))
@@ -4083,6 +4084,7 @@ export const useStore = create<AppState>((set, get, store) => ({
                     outputFiles: status.output_files,
                     error: status.error,
                     oomInfo: status.oom_info ?? null,
+                    errorInfo: status.error_info ?? null,
                     h3WindowPlan: status.h3_window_plan ?? j.h3WindowPlan ?? null,
                     ..._adaptiveEtaJobFields(status),
                   }),

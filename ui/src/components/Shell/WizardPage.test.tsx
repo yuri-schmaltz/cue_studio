@@ -57,4 +57,21 @@ describe('Wizard', () => {
     expect(screen.getByText('Scene approval')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Start guided production' })).not.toBeInTheDocument()
   })
+  it('offers one-click resume for a failed or interrupted production in Wizard', async () => {
+    const resumePipeline = vi.fn().mockResolvedValue(undefined)
+    useStore.setState({
+      directorSceneDescription: 'A story',
+      directorAudioPath: '/audio.wav',
+      directorAnalysis: { duration: 30 } as never,
+      pipelineId: 'run-failed',
+      pipelineStatus: { id: 'run-failed', status: 'failed', error: 'Worker stopped' } as never,
+      resumePipeline,
+    })
+    render(<WizardPage />)
+    fireEvent.click(screen.getByRole('button', { name: /Production/ }))
+    const resumeBtn = screen.getByRole('button', { name: 'Resume interrupted production' })
+    expect(resumeBtn).toBeEnabled()
+    fireEvent.click(resumeBtn)
+    await waitFor(() => expect(resumePipeline).toHaveBeenCalledWith('run-failed'))
+  })
 })
