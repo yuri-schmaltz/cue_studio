@@ -493,9 +493,14 @@ def main() -> int:
             if not args.skip_browser:
                 from tests.test_wizard_e2e_browser import run_wizard_e2e_journey
 
+                browser_artifacts = (
+                    args.receipt_out.parent / "browser_artifacts"
+                    if "app/.cache" in str(args.receipt_out)
+                    else tmp_path / "browser_artifacts"
+                )
                 browser_receipt = run_wizard_e2e_journey(
                     tmp_path / "wizard_e2e",
-                    args.receipt_out.parent / "browser_artifacts",
+                    browser_artifacts,
                 )
                 checkpoints = dict(browser_receipt["wizard_checkpoints"])
                 validate_e0_checkpoints(checkpoints)
