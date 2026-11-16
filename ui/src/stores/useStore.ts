@@ -2849,9 +2849,10 @@ export const useStore = create<AppState>((set, get, store) => ({
   },
   resumePipeline: async (pid: string) => {
     // Kick the crashed pipeline back into running server-side, then restore
-    // the exact Director project and reconnect its live progress.
+    // the exact Director project and reconnect its live progress (staying on
+    // Wizard when the resume was triggered from Wizard).
     await api.resumePipeline(pid)
-    await get().reattachDirectorPipeline(pid, true)
+    await get().reattachDirectorPipeline(pid, get().appSection !== 'wizard')
   },
   reattachDirectorPipeline: async (pid: string, focusDirector = false) => {
     const attachToken = ++_directorPipelineAttachToken

@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 import pytest
@@ -76,9 +77,12 @@ def _start_backend(
         if ready_file.exists():
             info = json.loads(ready_file.read_text(encoding="utf-8"))
             port = int(info["port"])
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health/version", timeout=5) as resp:
-                if resp.status == 200:
-                    return proc, port
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/health/version", timeout=5) as resp:
+                    if resp.status == 200:
+                        return proc, port
+            except (urllib.error.URLError, OSError):
+                pass
         time.sleep(0.25)
     raise TimeoutError("Deterministic backend did not become ready within 90s")
 
@@ -399,3 +403,253 @@ def test_wizard_create_save_restart_approve_export(tmp_path: Path):
     receipt = run_wizard_e2e_journey(tmp_path / "work", artifacts_dir)
     assert receipt["musical_22_scene_validation"]["passed"] is True
     validate_e0_checkpoints(receipt["wizard_checkpoints"])
+
+
+def _api_json(url: str, *, method: str = "GET", payload: dict | None = None) -> tuple[int, dict]:
+    data = None
+    headers = {}
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        try:
+            parsed = json.loads(body)
+        except Exception:
+            parsed = {"raw": body}
+        return exc.code, parsed
+
+
+def test_wizard_oom_recovery_invalid_media_and_selective_repair(tmp_path: Path):
+    """E1/F6 browser test: CUDA OOM one-click recovery, F4 invalid-media quarantine
+    preserving approved takes, selective repair preview & repair, and final export."""
+    import urllib.error
+    from playwright.sync_api import expect, sync_playwright
+
+    ui_dist = ROOT / "ui" / "dist"
+    if not (ui_dist / "index.html").is_file():
+        raise RuntimeError(f"Compiled UI missing at {ui_dist}. Run: cd ui && npm run build")
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        raise RuntimeError("ffmpeg and ffprobe are required for browser E2E")
+
+    work_dir = tmp_path / "work"
+    data_dir = work_dir / "backend_data"
+    artifacts_dir = Path(
+        os.environ.get("E0_ARTIFACTS_DIR") or (tmp_path / "artifacts")
+    )
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    spec = E0_REFERENCE_PROJECTS["three_clip_reviewed"]
+    oom_story = (
+        spec.scene_description
+        + "\n[E3_INJECT_CUDA_OOM_ONCE]"
+    )
+
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+    proc = None
+
+    try:
+        proc, port = _start_backend(
+            data_dir=data_dir,
+            ready_file=work_dir / "ready_recovery.json",
+            log_path=artifacts_dir / "backend_recovery.log",
+            ui_dist=ui_dist,
+        )
+        base_url = f"http://127.0.0.1:{port}"
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            ctx = browser.new_context(viewport={"width": 1440, "height": 960})
+            page = ctx.new_page()
+            page.set_default_timeout(45000)
+            page.on("pageerror", lambda err: page_errors.append(str(err)))
+            page.on(
+                "console",
+                lambda msg: console_errors.append(msg.text)
+                if msg.type == "error" and "500" not in msg.text
+                else None,
+            )
+
+            try:
+                page.goto(f"{base_url}/", wait_until="networkidle")
+                _dismiss_startup_overlays(page)
+
+                page.get_by_role("button", name="New project").click()
+                page.locator("#project-name").fill("e3-recovery-e2e")
+                page.get_by_role("radio", name="Short Film").click()
+                page.get_by_role("button", name="Wizard", exact=True).click()
+                page.get_by_role("button", name="Create project").click()
+                expect(page.get_by_text("WIZARD · e3-recovery-e2e")).to_be_visible()
+
+                page.get_by_role("button", name="From a story").click()
+                page.get_by_label("Target duration (seconds)").fill(str(spec.target_duration))
+                page.get_by_role("button", name="Continue").click()
+                expect(page.get_by_role("heading", name="2. Story")).to_be_visible()
+
+                with page.expect_response(
+                    lambda r: "/api/v1/workspaces/e3-recovery-e2e/director-draft" in r.url
+                    and r.request.method == "PUT"
+                    and r.status == 200,
+                    timeout=15000,
+                ):
+                    page.get_by_label("Story and scenes").fill(oom_story)
+
+                page.get_by_role("button", name="Continue").click()
+                page.get_by_role("button", name="Continue").click()
+                page.get_by_role("button", name="Continue").click()
+                expect(page.get_by_role("heading", name="5. Production")).to_be_visible()
+
+                page.get_by_role("button", name="Start guided production").click()
+
+                expect(page.get_by_role("heading", name="Review clip plan")).to_be_visible(timeout=30000)
+                page.get_by_role("button", name="Approve all clips").click()
+                page.get_by_role("button", name="Continue with approved plan").click()
+
+                expect(page.get_by_role("heading", name="Approve storyboard")).to_be_visible(timeout=45000)
+                page.get_by_role("button", name="Approve all clips").click()
+                page.get_by_role("button", name="Prepare final render plan").click()
+
+                expect(
+                    page.get_by_role("heading", name="Approve final render request")
+                ).to_be_visible(timeout=30000)
+                page.get_by_role("button", name="Approve all clips").click()
+                page.get_by_role("button", name="Generate approved video").click()
+
+                # 1. Verify actionable GPU VRAM OOM diagnostic banner + one-click Lower VRAM & Resume
+                alert = page.get_by_role("alert")
+                expect(alert.get_by_text("GPU VRAM OOM")).to_be_visible(timeout=45000)
+                recover_btn = alert.get_by_role("button", name=__import__("re").compile(r"Lower VRAM \(0\.\d+\) & Resume"))
+                expect(recover_btn).to_be_visible(timeout=10000)
+                recover_btn.click()
+
+                # 2. Verify recovery completes through to 6. Results
+                expect(page.get_by_role("heading", name="6. Results")).to_be_visible(timeout=90000)
+
+                # Locate saved pipeline ID
+                _, listed = _api_json(f"{base_url}/api/v1/director/pipelines")
+                pipelines = listed.get("pipelines") or []
+                assert pipelines, f"Expected saved pipeline, got: {listed}"
+                pid = pipelines[0]["id"]
+                _, pstate = _api_json(f"{base_url}/api/v1/director/pipelines/{pid}")
+                clips = pstate.get("clips") or []
+                assert len(clips) == 3, f"Expected 3 clips, got {len(clips)}"
+
+                clip0_before = clips[0]["video_filename"]
+                clip1_before = clips[1]["video_filename"]
+                clip2_before = clips[2]["video_filename"]
+                assert clip0_before and clip1_before and clip2_before
+
+                # Verify F4 .validation.json receipts exist and passed for all 3 clips
+                project_outputs = list((data_dir / "projects").rglob("*.mp4"))
+                clip1_paths = [p for p in project_outputs if p.name == clip1_before]
+                assert clip1_paths, f"Could not locate {clip1_before} under {data_dir}"
+                receipt_path = Path(str(clip1_paths[0]) + ".validation.json")
+                assert receipt_path.is_file(), f"Missing validation receipt {receipt_path}"
+                receipt_json = json.loads(receipt_path.read_text(encoding="utf-8"))
+                assert receipt_json["passed"] is True
+
+                # 3. F4 Invalid media rejection during rerun preserves approved take & quarantines bad media
+                code, err_body = _api_json(
+                    f"{base_url}/api/v1/director/pipelines/{pid}/clips/1/rerun-video",
+                    method="POST",
+                    payload={"prompt": "Corrupt attempt [E3_INJECT_INVALID_MEDIA_ONCE]"},
+                )
+                assert code == 400
+                err_text = json.dumps(err_body).lower()
+                assert any(tok in err_text for tok in ("ffprobe", "validation", "corrupt", "invalid", "stream")), (
+                    f"Expected F4 validation failure error, got: {err_body}"
+                )
+                quarantined = list((data_dir / "projects").rglob("*.failed.*.mp4"))
+                assert quarantined, "Expected F4 invalid media quarantine artifact (.failed.*.mp4)"
+                _, after_bad = _api_json(f"{base_url}/api/v1/director/pipelines/{pid}")
+                assert after_bad["clips"][1]["video_filename"] == clip1_before, (
+                    "Previously approved Clip 2 take must be preserved after F4 validation failure!"
+                )
+                assert clip1_paths[0].is_file(), "Approved Clip 2 MP4 file must still exist intact"
+
+                # 4. Selective repair preview + repair (remove Clip 2 active file to simulate missing/stale clip)
+                clip1_paths[0].unlink()
+                pcode, preview = _api_json(
+                    f"{base_url}/api/v1/director/pipelines/{pid}/repair/preview"
+                )
+                assert pcode == 200, f"Repair preview failed: {preview}"
+                assert preview["video_indices"] == [1], f"Expected only clip 1 needing repair: {preview}"
+                assert preview["reused_videos"] == [0, 2], f"Expected clips 0 & 2 reused: {preview}"
+                assert preview["should_rejoin"] is True
+
+                rcode, started_repair = _api_json(
+                    f"{base_url}/api/v1/director/pipelines/{pid}/repair",
+                    method="POST",
+                )
+                assert rcode == 202, f"Expected 202 starting repair, got {rcode}: {started_repair}"
+                deadline = time.monotonic() + 60.0
+                while time.monotonic() < deadline:
+                    _, cur_state = _api_json(f"{base_url}/api/v1/director/pipelines/{pid}")
+                    rstat = cur_state.get("repair") or {}
+                    if rstat.get("status") == "completed":
+                        break
+                    if rstat.get("status") == "failed":
+                        raise RuntimeError(f"Selective repair failed: {rstat}")
+                    time.sleep(0.3)
+                else:
+                    raise TimeoutError("Selective repair timed out")
+
+                _, after_repair = _api_json(f"{base_url}/api/v1/director/pipelines/{pid}")
+                assert after_repair["clips"][0]["video_filename"] == clip0_before
+                assert after_repair["clips"][2]["video_filename"] == clip2_before
+                assert after_repair["clips"][1]["video_filename"] != clip1_before
+
+                # 5. Finish assembling & exporting in browser UI
+                page.get_by_role("button", name="Assemble full video").click()
+                expect(page.get_by_text("Video assembled:")).to_be_visible(timeout=45000)
+
+                page.get_by_role("button", name="Finish in Editor").click()
+                expect(page.locator("#tab-editor")).to_have_attribute("aria-selected", "true", timeout=30000)
+
+                page.get_by_role("button", name="Export").first.click()
+                export_btn = page.get_by_role("button", name="Export video")
+                expect(export_btn).to_be_visible(timeout=15000)
+                with page.expect_response(
+                    lambda r: "/export" in r.url and r.request.method == "POST" and r.status == 200,
+                    timeout=15000,
+                ) as export_resp_info:
+                    export_btn.click()
+                export_job_id = export_resp_info.value.json()["job_id"]
+
+                deadline = time.monotonic() + 90.0
+                export_status = {}
+                while time.monotonic() < deadline:
+                    _, export_status = _api_json(f"{base_url}/api/v1/status/{export_job_id}")
+                    if export_status.get("status") == "completed":
+                        break
+                    if export_status.get("status") in ("failed", "cancelled"):
+                        raise RuntimeError(f"Editor export failed: {export_status}")
+                    time.sleep(0.4)
+                else:
+                    raise TimeoutError(f"Editor export timed out: {export_status}")
+
+                exported_name = export_status["output_files"][0]
+                exported_matches = list((data_dir / "projects").rglob(exported_name)) + list(
+                    (data_dir / "outputs").rglob(exported_name)
+                )
+                assert exported_matches
+                probe = _ffprobe_stream_summary(exported_matches[0])
+                assert probe["video_frames"] > 0 and probe["video_seconds"] > 0.5
+                page.screenshot(path=str(artifacts_dir / "wizard-e3-recovery-success.png"))
+            except BaseException:
+                try:
+                    page.screenshot(path=str(artifacts_dir / "wizard-e3-recovery-failure.png"))
+                except Exception:
+                    pass
+                raise
+            finally:
+                ctx.close()
+                browser.close()
+
+        assert not page_errors, f"Uncaught browser page errors: {page_errors}"
+    finally:
+        _stop_backend(proc)

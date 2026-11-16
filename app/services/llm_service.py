@@ -1507,8 +1507,9 @@ def get_status() -> dict:
         "model_id": _model_id or None,
         "device": _device if is_loaded() else None,
         "provider": _provider,
-        "load_ms": _last_load_ms if is_loaded() else None,
-        "offload_info": dict(_offload_info) if is_loaded() else {},
+        "load_ms": _last_load_ms,
+        "offload_info": dict(_offload_info),
+        "last_generation_metrics": dict(_last_generation_metrics),
         "active_requests": _active_requests,
     }
 
@@ -1562,7 +1563,12 @@ def _positive_llama_build(value: str):
 
     import re
 
-    match = re.search(r"version:\s*b?(\d+)\b", str(value or ""), re.IGNORECASE)
+    text = str(value or "")
+    # Modern llama.cpp prints e.g. `version: 1.0.0-dev (build 12359, commit ...)`
+    # while legacy builds print `version: 10450 (...)` or `version: 0 (unknown)`.
+    match = re.search(r"\bbuild\s+b?(\d+)\b", text, re.IGNORECASE)
+    if not match:
+        match = re.search(r"version:\s*b?(\d+)(?![.\d])", text, re.IGNORECASE)
     if not match:
         return None
     build = int(match.group(1))

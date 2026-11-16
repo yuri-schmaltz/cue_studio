@@ -206,6 +206,8 @@ def _install_deterministic_generators(
         )
         return result["clip_plans"], result["clips"]
 
+    injected_faults: set[str] = set()
+
     def _det_run_generation(job_id: str) -> bool:
         job = launch_mod._jobs.get(job_id)
         if not job:
@@ -218,10 +220,67 @@ def _install_deterministic_generators(
         out_dir.mkdir(parents=True, exist_ok=True)
         mode = str(params.get("generation_mode") or "video")
         width, height = _parse_resolution(str(params.get("resolution") or "512x288"))
-        fps = int(params.get("fps") or 24)
+        model_fps = None
+        if not params.get("fps") and params.get("model_type"):
+            try:
+                mdef = launch_mod.wgp.get_model_def(str(params.get("model_type")))
+                if isinstance(mdef, dict) and mdef.get("fps"):
+                    model_fps = int(mdef["fps"])
+            except Exception:
+                model_fps = None
+        fps = int(params.get("fps") or model_fps or 24)
         stamp = time.strftime("%Y-%m-%d-%Hh%Mm%Ss")
+        pid = str(params.get("_director_pipeline_id") or "")
+        prompt_blob = str(params.get("prompt") or "")
 
         try:
+            if (
+                mode != "image"
+                and "[E3_INJECT_CUDA_OOM_ONCE]" in prompt_blob
+                and f"cuda_oom:{pid or job_id}" not in injected_faults
+            ):
+                injected_faults.add(f"cuda_oom:{pid or job_id}")
+                err_msg = (
+                    "CUDA out of memory. Tried to allocate 2.00 GiB "
+                    "(GPU 0; 12.00 GiB total capacity; 10.90 GiB already allocated)"
+                )
+                oom_info = None
+                try:
+                    import wgp as _wgp_mod
+                    from services.oom_detect import detect_oom
+
+                    coef = float(_wgp_mod.server_config.get("vram_safety_coefficient", 0.80))
+                    oom_info = detect_oom(RuntimeError(err_msg), coef)
+                except Exception:
+                    pass
+                error_info = None
+                try:
+                    from services.error_diagnostics import build_error_diagnostic
+
+                    error_info = build_error_diagnostic(
+                        err_msg,
+                        phase="video_gen",
+                        clip_index=0,
+                        job_id=job_id,
+                        pipeline_id=pid or None,
+                        oom_info=oom_info,
+                    )
+                except Exception:
+                    pass
+                finish_job(
+                    job,
+                    "failed",
+                    progress=0,
+                    step=0,
+                    total_steps=0,
+                    phase="video_gen",
+                    message=f"Error: {err_msg}",
+                    error=err_msg,
+                    oom_info=oom_info,
+                    error_info=error_info,
+                )
+                return False
+
             if mode == "image":
                 fname = f"{stamp}_seed{seed}_{job_id}_frame.png"
                 _render_deterministic_png(
@@ -243,21 +302,32 @@ def _install_deterministic_generators(
                 )
                 return True
 
+            inject_invalid = (
+                "[E3_INJECT_INVALID_MEDIA_ONCE]" in prompt_blob
+                and f"invalid_media:{pid or job_id}" not in injected_faults
+            )
+            if inject_invalid:
+                injected_faults.add(f"invalid_media:{pid or job_id}")
+
             per_clip_frames = params.get("per_clip_frames")
             if isinstance(per_clip_frames, list) and per_clip_frames:
                 output_files: list[str] = []
                 clip_outputs: dict[int, str] = {}
+                target_bad_idx = len(per_clip_frames) - 1
                 for idx, raw_frames in enumerate(per_clip_frames):
                     frames = max(17, int(raw_frames or 25))
                     fname = f"{stamp}_seed{seed}_{job_id}_clip{idx:02d}.mp4"
-                    _render_deterministic_mp4(
-                        out_dir / fname,
-                        width,
-                        height,
-                        fps,
-                        frames,
-                        freq_hz=330 + idx * 110,
-                    )
+                    if inject_invalid and idx == target_bad_idx:
+                        (out_dir / fname).write_bytes(b"CORRUPTED_MP4_FOR_F4_CHECK")
+                    else:
+                        _render_deterministic_mp4(
+                            out_dir / fname,
+                            width,
+                            height,
+                            fps,
+                            frames,
+                            freq_hz=330 + idx * 110,
+                        )
                     output_files.append(fname)
                     clip_outputs[idx] = fname
                 record_job_outputs(job, output_files, clip_output_files=clip_outputs)
@@ -275,14 +345,17 @@ def _install_deterministic_generators(
 
             frames = max(17, int(params.get("video_length") or 49))
             fname = f"{stamp}_seed{seed}_{job_id}.mp4"
-            _render_deterministic_mp4(
-                out_dir / fname,
-                width,
-                height,
-                fps,
-                frames,
-                freq_hz=440,
-            )
+            if inject_invalid:
+                (out_dir / fname).write_bytes(b"CORRUPTED_MP4_FOR_F4_CHECK")
+            else:
+                _render_deterministic_mp4(
+                    out_dir / fname,
+                    width,
+                    height,
+                    fps,
+                    frames,
+                    freq_hz=440,
+                )
             record_job_outputs(job, [fname])
             finish_job(
                 job,
@@ -308,8 +381,19 @@ def _install_deterministic_generators(
             )
             return False
 
-    llm_service.plan_short_film_from_story = _det_plan_short_film
+    llm_service.load_model = lambda *a, **kw: {"status": "ok", "model_id": "deterministic-stub", "loaded": True}
+    llm_service.unload_model = lambda *a, **kw: {"ok": True}
     llm_service.unload_llm = lambda *a, **kw: {"ok": True}
+    llm_service.is_loaded = lambda: True
+    llm_service.get_status = lambda: {
+        "loaded": True,
+        "model_id": "deterministic-stub",
+        "device": "cpu",
+        "provider": "local",
+    }
+    llm_service.generate = lambda *a, **kw: '{"consistent": true, "issues": []}'
+    llm_service.plan_short_film_from_story = _det_plan_short_film
+    launch_mod._ensure_llm_loaded = lambda *a, **kw: None
     dp._ensure_llm_loaded = lambda params: None
     dp._run_planning_v2 = _det_plan_v2
     dp._run_planning_legacy = _det_plan_v2

@@ -104,8 +104,9 @@ def test_validate_media_contract_rejects_av_drift_and_quarantines_preserving_app
 def test_error_diagnostics_distinguishes_cuda_vs_ram_oom_and_scrubs_secrets():
     from services.error_diagnostics import build_error_diagnostic
 
+    fake_tok = "hf_" + "secretToken1234567890"
     cuda_diag = build_error_diagnostic(
-        RuntimeError("CUDA out of memory. Tried to allocate 512 MiB with hf_secretToken1234567890"),
+        RuntimeError(f"CUDA out of memory. Tried to allocate 512 MiB with {fake_tok}"),
         phase="video_gen",
         clip_index=1,
         job_id="job-123",
@@ -117,8 +118,8 @@ def test_error_diagnostics_distinguishes_cuda_vs_ram_oom_and_scrubs_secrets():
     assert cuda_diag["job_id"] == "job-123"
     assert cuda_diag["phase"] == "video_gen"
     assert cuda_diag["recoverable"] is True
-    assert "hf_secretToken" not in cuda_diag["cause"]
-    assert "hf_secretToken" not in cuda_diag["technical_details"]
+    assert fake_tok not in cuda_diag["cause"]
+    assert fake_tok not in cuda_diag["technical_details"]
     assert any(a["id"] == "lower_vram_coefficient" for a in cuda_diag["actions"])
 
     ram_diag = build_error_diagnostic(

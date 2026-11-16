@@ -193,3 +193,17 @@ def test_model_lifecycle_surfaces_external_vram_holder_wait_status(monkeypatch):
     assert ok is True
     assert snap["free_mb"] == 9000.0
     assert waits and "external-blender" in waits[0]
+
+
+def test_positive_llama_build_handles_semver_and_legacy_formats():
+    from services import llm_service
+
+    assert (
+        llm_service._positive_llama_build(
+            "version: 1.0.0-dev (build 12359, commit b1b70d90)"
+        )
+        == 12359
+    )
+    assert llm_service._positive_llama_build("version: 10450 (abcd1234)") == 10450
+    assert llm_service._positive_llama_build("version: b8192") == 8192
+    assert llm_service._positive_llama_build("version: 0 (unknown)") is None

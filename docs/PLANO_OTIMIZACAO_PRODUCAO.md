@@ -77,3 +77,10 @@ E0 já deve exercitar a jornada feliz. Cada entrega acrescenta seus cenários de
 - [Recibo com quadros e duração por stream](DURATION_VALIDATION_2026-11-06.json)
 - [Diagnóstico histórico de falhas do Director](HANDOFF_DIRECTOR_FALHAS.md)
 - [Validação anterior de produção e Editor](RELEASE_READINESS_2026-11-06.md)
+
+## Evidências entregues (E0–E3, 16/11/2026)
+
+- **E0:** [Recibo determinístico + navegador](E0_BASELINE_RECEIPT.json) e [Baseline GPU RTX 3060](E0_GPU_BASELINE_2026-11-16.json) (`5db2e20`, `714e9fc`, `4e75635`, `e2b14a1`, `d4f9314`).
+- **E1 (F3 + F4 + F1):** diagnóstico estruturado (`app/services/error_diagnostics.py`), correção da perda de quadros no mux H.264/AAC (`apad` + preservação do frame 0 para `image_start` em `app/shared/utils/audio_video.py` e `app/wgp.py`), quarentena de mídia inválida e recibos `.validation.json` (`app/services/media_publication.py`), preview/reparo seletivo (`preview_pipeline_repair`, `/api/v1/director/pipelines/{pid}/repair/preview`) (`e0bfe29`).
+- **E2 (F2 + F5):** auto-upgrade do `llama-server` Linux para CUDA 12.8 (`bin-ubuntu-cuda-12.8-x64.tar.gz` + `cudart`), offload GPU verificado (`34/34` camadas na RTX 3060, salto de `10,18 tok/s` em CPU para `56,55–73,47 tok/s` em CUDA e queda de planejamento 3s de `60,57 s` para `11,09 s`), cache KV isolado por projeto e ciclo de vida por etapa (`app/services/model_lifecycle.py`, `/api/v1/system/vram-lifecycle`) (`45f8314`).
+- **E3 (F6 + homologação GPU + pacotes):** suíte E2E de navegador expandida (`tests/test_wizard_e2e_browser.py`) cobrindo OOM com recuperação em um clique, rejeição F4 preservando take aprovado, reparo seletivo e exportação; [Recibo de aceite integrado RTX 3060](E3_GPU_ACCEPTANCE_2026-11-16.json) (fluxo 3s com `73/73` quadros entregues e fluxo multi-clip de 3 cenas com `291/291` quadros, deriva A/V `0,000 s` e reparo seletivo de 1 clipe em `80,91 s`); pacotes `.deb` e `.AppImage` gerados e verificados na revisão final.

@@ -1,0 +1,901 @@
+{
+  "schema_version": 1,
+  "stage": "E0",
+  "mode": "e3_gpu_acceptance",
+  "generated_at_utc": "2026-11-16T19:54:16Z",
+  "environment": {
+    "revision": {
+      "git_commit": "45f8314de380f18882acce71d708b910436f2098",
+      "git_dirty": true,
+      "app_version": "2.5.2"
+    },
+    "versions": {
+      "python": "3.11.18",
+      "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+      "pytorch": "2.10.0+cu130",
+      "cuda": "13.0",
+      "node": "v22.23.5",
+      "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+      "llama_server": "version: 1.0.0-dev (build 12359, commit b1b770d90)\nbuilt with GNU 13.3.0 for Linux x86_64"
+    },
+    "hardware": {
+      "cpu_count": 40,
+      "ram_total_mb": {
+        "kind": "measured",
+        "value": 64263.9,
+        "unit": "MB",
+        "source": "/proc/meminfo"
+      },
+      "ram_available_mb": {
+        "kind": "measured",
+        "value": 29100.8,
+        "unit": "MB",
+        "source": "/proc/meminfo"
+      },
+      "gpu": {
+        "name": {
+          "kind": "measured",
+          "value": "NVIDIA GeForce RTX 3060",
+          "unit": "",
+          "source": "nvidia-smi"
+        },
+        "vram_total_mib": {
+          "kind": "measured",
+          "value": 12288.0,
+          "unit": "MiB",
+          "source": "nvidia-smi"
+        },
+        "vram_free_mib": {
+          "kind": "measured",
+          "value": 10768.0,
+          "unit": "MiB",
+          "source": "nvidia-smi"
+        }
+      }
+    }
+  },
+  "reference_projects": {
+    "brief_narrative_3s": {
+      "id": "brief_narrative_3s",
+      "title": "Tomada narrativa de 3 s",
+      "pipeline_type": "short_film_story",
+      "target_duration_s": 3,
+      "expected_clips": 1,
+      "resolution": "512x288",
+      "fps": 24,
+      "seed": 848924477,
+      "image_model": "flux2_klein_9b",
+      "video_model": "ltx2_22B_distilled_1_1"
+    },
+    "three_clip_reviewed": {
+      "id": "three_clip_reviewed",
+      "title": "Producao de tres clipes com revisoes manuais",
+      "pipeline_type": "short_film_story",
+      "target_duration_s": 12,
+      "expected_clips": 3,
+      "resolution": "512x288",
+      "fps": 24,
+      "seed": 381117052,
+      "image_model": "flux2_klein_9b",
+      "video_model": "ltx2_22B_distilled_1_1"
+    },
+    "musical_22_scenes_255s": {
+      "id": "musical_22_scenes_255s",
+      "title": "Roteiro musical com 22 cenas e 255 s",
+      "pipeline_type": "music_video",
+      "target_duration_s": 255,
+      "expected_clips": 22,
+      "resolution": "512x288",
+      "fps": 24,
+      "seed": 424242,
+      "image_model": "flux2_klein_9b",
+      "video_model": "ltx2_22B_distilled_1_1"
+    }
+  },
+  "musical_22_scene_validation": {
+    "passed": true,
+    "scene_count": 22,
+    "anchored_scene_count": 22,
+    "status": "full_track",
+    "uncovered_seconds": 0.0,
+    "gap_count": 0,
+    "track_duration_seconds": 255
+  },
+  "wizard_checkpoints": {},
+  "scenarios": {
+    "brief_narrative_3s_gpu": {
+      "run_dir": "app/.cache/e3-gpu-20261116-164028",
+      "pipeline_id": "8722f3ee",
+      "metrics": {
+        "boot_ms": {
+          "kind": "measured",
+          "value": 14040.8,
+          "unit": "ms",
+          "source": "runtime"
+        },
+        "planning_ms": {
+          "kind": "measured",
+          "value": 11091.76,
+          "unit": "ms",
+          "source": "runtime"
+        },
+        "render_ms": {
+          "kind": "measured",
+          "value": 153172.21,
+          "unit": "ms",
+          "source": "runtime"
+        },
+        "total_ms": {
+          "kind": "measured",
+          "value": 230726.84,
+          "unit": "ms",
+          "source": "runtime"
+        },
+        "peak_ram_mb": {
+          "kind": "measured",
+          "value": 44403.4,
+          "unit": "MB",
+          "source": "psutil"
+        },
+        "peak_vram_mib": {
+          "kind": "measured",
+          "value": 5939.0,
+          "unit": "MiB",
+          "source": "nvidia-smi"
+        },
+        "tokens_per_second": {
+          "kind": "measured",
+          "value": 56.55,
+          "unit": "tok/s",
+          "source": "llama-server"
+        },
+        "ttft_ms": {
+          "kind": "measured",
+          "value": 710.73,
+          "unit": "ms",
+          "source": "llama-server"
+        },
+        "prompt_eval_ms": {
+          "kind": "measured",
+          "value": 710.73,
+          "unit": "ms",
+          "source": "llama-server"
+        },
+        "decode_ms": {
+          "kind": "measured",
+          "value": 4420.87,
+          "unit": "ms",
+          "source": "llama-server"
+        },
+        "offload_backend": "cuda",
+        "gpu_layers_offloaded": 34,
+        "total_layers": 34
+      },
+      "frames": {
+        "planned": {
+          "kind": "measured",
+          "value": 73,
+          "unit": "frames",
+          "source": "runtime"
+        },
+        "delivered": {
+          "kind": "measured",
+          "value": 73,
+          "unit": "frames",
+          "source": "ffprobe -count_frames"
+        },
+        "video_seconds": {
+          "kind": "measured",
+          "value": 2.92,
+          "unit": "s",
+          "source": "ffprobe"
+        },
+        "audio_seconds": {
+          "kind": "measured",
+          "value": 2.901,
+          "unit": "s",
+          "source": "ffprobe"
+        },
+        "container_seconds": {
+          "kind": "measured",
+          "value": 2.92,
+          "unit": "s",
+          "source": "ffprobe"
+        }
+      },
+      "validation_receipt": {
+        "schema_version": 1,
+        "validated_at": "2026-11-16T19:44:32.994860+00:00",
+        "validated_ts": 1794858272.9950464,
+        "profile": "smoke_3s",
+        "passed": true,
+        "status": "passed",
+        "reasons": [],
+        "artifact": {
+          "path": "/home/yurix/Documentos/cue_studio/app/.cache/e3-gpu-20261116-164028/projects/e3-gpu-3s/.director/8722f3ee/2026-11-16-16h44m29s_seed205806341_A small red clay cube resting on a plain wooden table. Warm, steady light bathes the scene. The came.mp4",
+          "filename": "2026-11-16-16h44m29s_seed205806341_A small red clay cube resting on a plain wooden table. Warm, steady light bathes the scene. The came.mp4",
+          "size_bytes": 369822
+        },
+        "expected": {
+          "frames": 73,
+          "fps": 25.0,
+          "duration_sec": null,
+          "width": null,
+          "height": null,
+          "require_audio": false
+        },
+        "measured": {
+          "video": {
+            "codec": "h264",
+            "width": 448,
+            "height": 256,
+            "fps": 25.0,
+            "nb_frames": 73,
+            "decoded_frames": 73,
+            "start_time": 0.0,
+            "duration": 2.92
+          },
+          "audio": {
+            "codec": "aac",
+            "sample_rate": 48000,
+            "channels": 1,
+            "nb_frames": 137,
+            "decoded_frames": 136,
+            "start_time": 0.0,
+            "duration": 2.901
+          },
+          "container": {
+            "duration": 2.92,
+            "size_bytes": 369822
+          },
+          "av_drift_sec": 0.019,
+          "container_video_drift_sec": 0.0
+        },
+        "tolerances": {
+          "duration_tolerance_sec": 0.25,
+          "max_av_drift_sec": 0.25,
+          "max_container_drift_sec": 0.25,
+          "max_frame_delta": null
+        }
+      },
+      "vram_lifecycle_after_3s": {
+        "active_counts": {
+          "llm": 0,
+          "image": 0,
+          "video": 0
+        },
+        "loaded_models": {
+          "llm": null,
+          "image": "flux2_klein_9b",
+          "video": "ltx2_22B_distilled_1_1"
+        },
+        "events": [
+          {
+            "timestamp": 1794858047.996122,
+            "stage": "llm",
+            "action": "load",
+            "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+            "duration_ms": 4123.42,
+            "vram_free_mb": 6353.0,
+            "vram_used_mb": 5609.0,
+            "vram_total_mb": 12288.0,
+            "detail": "backend=cuda layers=34/34"
+          },
+          {
+            "timestamp": 1794858054.6908069,
+            "stage": "llm",
+            "action": "unload",
+            "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+            "duration_ms": null,
+            "vram_free_mb": 10985.0,
+            "vram_used_mb": 977.0,
+            "vram_total_mb": 12288.0,
+            "detail": null
+          },
+          {
+            "timestamp": 1794858055.4286945,
+            "stage": "llm",
+            "action": "unload",
+            "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+            "duration_ms": 1254.44,
+            "vram_free_mb": 10985.0,
+            "vram_used_mb": 976.0,
+            "vram_total_mb": 12288.0,
+            "detail": "released_for_image"
+          },
+          {
+            "timestamp": 1794858056.5684106,
+            "stage": "video",
+            "action": "unload",
+            "model_id": "t2v",
+            "duration_ms": 1072.89,
+            "vram_free_mb": 10986.0,
+            "vram_used_mb": 976.0,
+            "vram_total_mb": 12288.0,
+            "detail": null
+          },
+          {
+            "timestamp": 1794858075.513337,
+            "stage": "image",
+            "action": "load",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 18910.08,
+            "vram_free_mb": 10939.0,
+            "vram_used_mb": 1023.0,
+            "vram_total_mb": 12288.0,
+            "detail": "profile=-1"
+          },
+          {
+            "timestamp": 1794858119.609096,
+            "stage": "image",
+            "action": "reuse",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 0.0,
+            "vram_free_mb": 10881.0,
+            "vram_used_mb": 1081.0,
+            "vram_total_mb": 12288.0,
+            "detail": "same_model_kept_resident"
+          },
+          {
+            "timestamp": 1794858120.6350906,
+            "stage": "image",
+            "action": "reuse",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 0.0,
+            "vram_free_mb": 10891.0,
+            "vram_used_mb": 1071.0,
+            "vram_total_mb": 12288.0,
+            "detail": "same_model_kept_resident"
+          },
+          {
+            "timestamp": 1794858125.068174,
+            "stage": "video",
+            "action": "unload",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 4281.85,
+            "vram_free_mb": 10867.0,
+            "vram_used_mb": 1095.0,
+            "vram_total_mb": 12288.0,
+            "detail": null
+          },
+          {
+            "timestamp": 1794858174.9642274,
+            "stage": "video",
+            "action": "load",
+            "model_id": "ltx2_22B_distilled_1_1",
+            "duration_ms": 49855.12,
+            "vram_free_mb": 10762.0,
+            "vram_used_mb": 1200.0,
+            "vram_total_mb": 12288.0,
+            "detail": "profile=-1"
+          }
+        ],
+        "vram": {
+          "available": true,
+          "total_mb": 12288.0,
+          "free_mb": 10927.0,
+          "used_mb": 1035.0,
+          "source": "nvidia-smi"
+        }
+      }
+    },
+    "three_clip_multiclip_and_repair_gpu": {
+      "pipeline_id": "b8a855b5",
+      "clip_count": 3,
+      "metrics": {
+        "planning_ms": {
+          "kind": "measured",
+          "value": 56825.71,
+          "unit": "ms",
+          "source": "runtime"
+        },
+        "render_ms": {
+          "kind": "measured",
+          "value": 346654.81,
+          "unit": "ms",
+          "source": "runtime"
+        },
+        "total_ms": {
+          "kind": "measured",
+          "value": 500757.68,
+          "unit": "ms",
+          "source": "runtime"
+        },
+        "selective_repair_ms": {
+          "kind": "measured",
+          "value": 80909.85,
+          "unit": "ms",
+          "source": "runtime"
+        },
+        "tokens_per_second": {
+          "kind": "measured",
+          "value": 64.8,
+          "unit": "tok/s",
+          "source": "llama-server"
+        }
+      },
+      "clips_initial": {
+        "0": {
+          "file": "2026-11-16-16h49m52s_seed703664868_Wide shot of the ceramic mug on the wooden desk during morning light. The light gently illuminates t.mp4",
+          "probe": {
+            "container_seconds": 3.88,
+            "video_seconds": 3.88,
+            "video_frames": 97,
+            "audio_seconds": 3.861,
+            "width": 448,
+            "height": 256
+          },
+          "validation_passed": true
+        },
+        "1": {
+          "file": "2026-11-16-16h51m25s_seed703664868_Medium shot of the ceramic mug on the wooden desk, steam curling steadily upwards. Bright, warm sunl.mp4",
+          "probe": {
+            "container_seconds": 3.88,
+            "video_seconds": 3.88,
+            "video_frames": 97,
+            "audio_seconds": 3.861,
+            "width": 448,
+            "height": 256
+          },
+          "validation_passed": true
+        },
+        "2": {
+          "file": "2026-11-16-16h52m50s_seed703664868_Wide shot of the ceramic mug and open paper notebook on the wooden desk. The hand places the noteboo.mp4",
+          "probe": {
+            "container_seconds": 3.88,
+            "video_seconds": 3.88,
+            "video_frames": 97,
+            "audio_seconds": 3.861,
+            "width": 448,
+            "height": 256
+          },
+          "validation_passed": true
+        }
+      },
+      "master_initial": {
+        "file": "2026-11-16-16h52m50s_seed703664868_multiclip.mp4",
+        "probe": {
+          "container_seconds": 11.64,
+          "video_seconds": 11.64,
+          "video_frames": 291,
+          "audio_seconds": 11.64,
+          "width": 448,
+          "height": 256
+        },
+        "validation_receipt": {
+          "schema_version": 1,
+          "validated_at": "2026-11-16T19:52:54.382948+00:00",
+          "validated_ts": 1794858774.3829756,
+          "profile": "multiclip",
+          "passed": true,
+          "status": "passed",
+          "reasons": [],
+          "artifact": {
+            "path": "/home/yurix/Documentos/cue_studio/app/.cache/e3-gpu-20261116-164028/projects/e3-gpu-3clip/.director/b8a855b5/2026-11-16-16h52m50s_seed703664868_multiclip.mp4",
+            "filename": "2026-11-16-16h52m50s_seed703664868_multiclip.mp4",
+            "size_bytes": 487049
+          },
+          "expected": {
+            "frames": null,
+            "fps": 25.0,
+            "duration_sec": null,
+            "width": null,
+            "height": null,
+            "require_audio": false
+          },
+          "measured": {
+            "video": {
+              "codec": "h264",
+              "width": 448,
+              "height": 256,
+              "fps": 25.0,
+              "nb_frames": 291,
+              "decoded_frames": 291,
+              "start_time": 0.0,
+              "duration": 11.64
+            },
+            "audio": {
+              "codec": "aac",
+              "sample_rate": 44100,
+              "channels": 1,
+              "nb_frames": 503,
+              "decoded_frames": 502,
+              "start_time": 0.0,
+              "duration": 11.64
+            },
+            "container": {
+              "duration": 11.64,
+              "size_bytes": 487049
+            },
+            "av_drift_sec": 0.0,
+            "container_video_drift_sec": 0.0
+          },
+          "tolerances": {
+            "duration_tolerance_sec": 0.25,
+            "max_av_drift_sec": 0.25,
+            "max_container_drift_sec": 0.25,
+            "max_frame_delta": 1
+          }
+        }
+      },
+      "selective_repair": {
+        "preview": {
+          "pipeline_id": "b8a855b5",
+          "status": "completed",
+          "busy": false,
+          "active_operation": null,
+          "image_indices": [],
+          "video_indices": [
+            1
+          ],
+          "reused_images": [
+            0,
+            1,
+            2
+          ],
+          "reused_videos": [
+            0,
+            2
+          ],
+          "reused_reviews": [
+            "review_prompts",
+            "review_images",
+            "review_render"
+          ],
+          "continuity_affected": [],
+          "stale_reasons": {},
+          "should_rejoin": true,
+          "master_stale": false,
+          "total": 2,
+          "per_clip": [
+            {
+              "index": 0,
+              "image_action": "reuse",
+              "video_action": "reuse",
+              "video_stale": false,
+              "stale_reason": null,
+              "continuity_stale": false,
+              "continuity_notice": null,
+              "approved_video": "2026-11-16-16h49m52s_seed703664868_Wide shot of the ceramic mug on the wooden desk during morning light. The light gently illuminates t.mp4"
+            },
+            {
+              "index": 1,
+              "image_action": "reuse",
+              "video_action": "regenerate",
+              "video_stale": false,
+              "stale_reason": null,
+              "continuity_stale": false,
+              "continuity_notice": null,
+              "approved_video": "2026-11-16-16h51m25s_seed703664868_Medium shot of the ceramic mug on the wooden desk, steam curling steadily upwards. Bright, warm sunl.mp4"
+            },
+            {
+              "index": 2,
+              "image_action": "reuse",
+              "video_action": "reuse",
+              "video_stale": false,
+              "stale_reason": null,
+              "continuity_stale": false,
+              "continuity_notice": null,
+              "approved_video": "2026-11-16-16h52m50s_seed703664868_Wide shot of the ceramic mug and open paper notebook on the wooden desk. The hand places the noteboo.mp4"
+            }
+          ]
+        },
+        "reused_clip_indices": [
+          0,
+          2
+        ],
+        "regenerated_clip_indices": [
+          1
+        ],
+        "reused_clip_files_mtime_unchanged": true,
+        "repaired_clip1_file": "2026-11-16-16h54m11s_seed470322222_Medium shot of the ceramic mug on the wooden desk, steam curling steadily upwards. Bright, warm sunl.mp4",
+        "repaired_clip1_validation_passed": true,
+        "master_repaired_file": "2026-11-16-16h54m14s_rejoin_multiclip.mp4",
+        "master_repaired_probe": {
+          "container_seconds": 11.64,
+          "video_seconds": 11.64,
+          "video_frames": 291,
+          "audio_seconds": 11.64,
+          "width": 448,
+          "height": 256
+        },
+        "master_repaired_validation_receipt": {
+          "schema_version": 1,
+          "validated_at": "2026-11-16T19:54:16.191510+00:00",
+          "validated_ts": 1794858856.1915393,
+          "profile": "multiclip",
+          "passed": true,
+          "status": "passed",
+          "reasons": [],
+          "artifact": {
+            "path": "/home/yurix/Documentos/cue_studio/app/.cache/e3-gpu-20261116-164028/projects/e3-gpu-3clip/.director/b8a855b5/2026-11-16-16h54m14s_rejoin_multiclip.mp4",
+            "filename": "2026-11-16-16h54m14s_rejoin_multiclip.mp4",
+            "size_bytes": 524646
+          },
+          "expected": {
+            "frames": 291,
+            "fps": 25.0,
+            "duration_sec": null,
+            "width": null,
+            "height": null,
+            "require_audio": false
+          },
+          "measured": {
+            "video": {
+              "codec": "h264",
+              "width": 448,
+              "height": 256,
+              "fps": 25.0,
+              "nb_frames": 291,
+              "decoded_frames": 291,
+              "start_time": 0.0,
+              "duration": 11.64
+            },
+            "audio": {
+              "codec": "aac",
+              "sample_rate": 44100,
+              "channels": 1,
+              "nb_frames": 503,
+              "decoded_frames": 502,
+              "start_time": 0.0,
+              "duration": 11.64
+            },
+            "container": {
+              "duration": 11.64,
+              "size_bytes": 524646
+            },
+            "av_drift_sec": 0.0,
+            "container_video_drift_sec": 0.0
+          },
+          "tolerances": {
+            "duration_tolerance_sec": 0.25,
+            "max_av_drift_sec": 0.25,
+            "max_container_drift_sec": 0.25,
+            "max_frame_delta": 1
+          }
+        }
+      },
+      "vram_lifecycle_final": {
+        "active_counts": {
+          "llm": 0,
+          "image": 0,
+          "video": 0
+        },
+        "loaded_models": {
+          "llm": null,
+          "image": "flux2_klein_9b",
+          "video": "ltx2_22B_distilled_1_1"
+        },
+        "events": [
+          {
+            "timestamp": 1794858047.996122,
+            "stage": "llm",
+            "action": "load",
+            "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+            "duration_ms": 4123.42,
+            "vram_free_mb": 6353.0,
+            "vram_used_mb": 5609.0,
+            "vram_total_mb": 12288.0,
+            "detail": "backend=cuda layers=34/34"
+          },
+          {
+            "timestamp": 1794858054.6908069,
+            "stage": "llm",
+            "action": "unload",
+            "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+            "duration_ms": null,
+            "vram_free_mb": 10985.0,
+            "vram_used_mb": 977.0,
+            "vram_total_mb": 12288.0,
+            "detail": null
+          },
+          {
+            "timestamp": 1794858055.4286945,
+            "stage": "llm",
+            "action": "unload",
+            "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+            "duration_ms": 1254.44,
+            "vram_free_mb": 10985.0,
+            "vram_used_mb": 976.0,
+            "vram_total_mb": 12288.0,
+            "detail": "released_for_image"
+          },
+          {
+            "timestamp": 1794858056.5684106,
+            "stage": "video",
+            "action": "unload",
+            "model_id": "t2v",
+            "duration_ms": 1072.89,
+            "vram_free_mb": 10986.0,
+            "vram_used_mb": 976.0,
+            "vram_total_mb": 12288.0,
+            "detail": null
+          },
+          {
+            "timestamp": 1794858075.513337,
+            "stage": "image",
+            "action": "load",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 18910.08,
+            "vram_free_mb": 10939.0,
+            "vram_used_mb": 1023.0,
+            "vram_total_mb": 12288.0,
+            "detail": "profile=-1"
+          },
+          {
+            "timestamp": 1794858119.609096,
+            "stage": "image",
+            "action": "reuse",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 0.0,
+            "vram_free_mb": 10881.0,
+            "vram_used_mb": 1081.0,
+            "vram_total_mb": 12288.0,
+            "detail": "same_model_kept_resident"
+          },
+          {
+            "timestamp": 1794858120.6350906,
+            "stage": "image",
+            "action": "reuse",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 0.0,
+            "vram_free_mb": 10891.0,
+            "vram_used_mb": 1071.0,
+            "vram_total_mb": 12288.0,
+            "detail": "same_model_kept_resident"
+          },
+          {
+            "timestamp": 1794858125.068174,
+            "stage": "video",
+            "action": "unload",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 4281.85,
+            "vram_free_mb": 10867.0,
+            "vram_used_mb": 1095.0,
+            "vram_total_mb": 12288.0,
+            "detail": null
+          },
+          {
+            "timestamp": 1794858174.9642274,
+            "stage": "video",
+            "action": "load",
+            "model_id": "ltx2_22B_distilled_1_1",
+            "duration_ms": 49855.12,
+            "vram_free_mb": 10762.0,
+            "vram_used_mb": 1200.0,
+            "vram_total_mb": 12288.0,
+            "detail": "profile=-1"
+          },
+          {
+            "timestamp": 1794858282.2449567,
+            "stage": "video",
+            "action": "unload",
+            "model_id": "ltx2_22B_distilled_1_1",
+            "duration_ms": 8199.98,
+            "vram_free_mb": 10971.0,
+            "vram_used_mb": 991.0,
+            "vram_total_mb": 12288.0,
+            "detail": null
+          },
+          {
+            "timestamp": 1794858282.6314414,
+            "stage": "image",
+            "action": "unload",
+            "model_id": null,
+            "duration_ms": 8584.03,
+            "vram_free_mb": 10971.0,
+            "vram_used_mb": 991.0,
+            "vram_total_mb": 12288.0,
+            "detail": "released_for_llm"
+          },
+          {
+            "timestamp": 1794858289.8861995,
+            "stage": "llm",
+            "action": "load",
+            "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+            "duration_ms": 7037.53,
+            "vram_free_mb": 6045.0,
+            "vram_used_mb": 5917.0,
+            "vram_total_mb": 12288.0,
+            "detail": "backend=cuda layers=34/34"
+          },
+          {
+            "timestamp": 1794858331.455619,
+            "stage": "llm",
+            "action": "unload",
+            "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+            "duration_ms": null,
+            "vram_free_mb": 10911.0,
+            "vram_used_mb": 1051.0,
+            "vram_total_mb": 12288.0,
+            "detail": null
+          },
+          {
+            "timestamp": 1794858332.2252328,
+            "stage": "llm",
+            "action": "unload",
+            "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+            "duration_ms": 1283.57,
+            "vram_free_mb": 10911.0,
+            "vram_used_mb": 1051.0,
+            "vram_total_mb": 12288.0,
+            "detail": "released_for_image"
+          },
+          {
+            "timestamp": 1794858333.4166148,
+            "stage": "video",
+            "action": "unload",
+            "model_id": "ltx2_22B_distilled_1_1",
+            "duration_ms": 1126.74,
+            "vram_free_mb": 10912.0,
+            "vram_used_mb": 1050.0,
+            "vram_total_mb": 12288.0,
+            "detail": null
+          },
+          {
+            "timestamp": 1794858354.4292579,
+            "stage": "image",
+            "action": "load",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 20932.64,
+            "vram_free_mb": 10894.0,
+            "vram_used_mb": 1068.0,
+            "vram_total_mb": 12288.0,
+            "detail": "profile=-1"
+          },
+          {
+            "timestamp": 1794858427.1530025,
+            "stage": "image",
+            "action": "reuse",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 0.0,
+            "vram_free_mb": 10751.0,
+            "vram_used_mb": 1211.0,
+            "vram_total_mb": 12288.0,
+            "detail": "same_model_kept_resident"
+          },
+          {
+            "timestamp": 1794858428.2192721,
+            "stage": "image",
+            "action": "reuse",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 0.0,
+            "vram_free_mb": 10751.0,
+            "vram_used_mb": 1211.0,
+            "vram_total_mb": 12288.0,
+            "detail": "same_model_kept_resident"
+          },
+          {
+            "timestamp": 1794858433.0660503,
+            "stage": "video",
+            "action": "unload",
+            "model_id": "flux2_klein_9b",
+            "duration_ms": 4675.55,
+            "vram_free_mb": 10767.0,
+            "vram_used_mb": 1195.0,
+            "vram_total_mb": 12288.0,
+            "detail": null
+          },
+          {
+            "timestamp": 1794858480.7625883,
+            "stage": "video",
+            "action": "load",
+            "model_id": "ltx2_22B_distilled_1_1",
+            "duration_ms": 47656.74,
+            "vram_free_mb": 10628.0,
+            "vram_used_mb": 1334.0,
+            "vram_total_mb": 12288.0,
+            "detail": "profile=-1"
+          }
+        ],
+        "vram": {
+          "available": true,
+          "total_mb": 12288.0,
+          "free_mb": 10764.0,
+          "used_mb": 1198.0,
+          "source": "nvidia-smi"
+        }
+      }
+    }
+  }
+}

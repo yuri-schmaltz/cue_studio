@@ -2808,29 +2808,23 @@ def _rerun_clip_video_impl(out_dir: str, pid: str, clip_index: int, prompt_overr
     for saved_clip in clips:
         saved_plan = saved_clip.get("planned_clip") or {}
         planned_clips.append(saved_plan)
-        try:
-            saved_duration = float(saved_plan.get("duration_sec") or 0)
-        except (TypeError, ValueError):
-            saved_duration = 0.0
-        if saved_duration <= 0:
-            try:
-                saved_duration = float(saved_plan.get("end", 0) or 0) - float(
-                    saved_plan.get("start", 0) or 0
-                )
-            except (TypeError, ValueError):
-                saved_duration = 0.0
-        if saved_duration > 0:
-            frame_count = round(saved_duration * fps)
+        if saved_clip.get("window_count", 1) > 1 or saved_clip.get("keyframe_prompts"):
+            shot_duration = float(
+                saved_plan.get("duration_sec")
+                or (float(saved_plan.get("end", 0) or 0) - float(saved_plan.get("start", 0) or 0))
+                or 0
+            )
+            if shot_duration <= 0:
+                shot_duration = 20.0
+            frame_count = max(round(shot_duration * fps), min_frames)
         else:
-            try:
-                frame_count = int(saved_plan.get("duration_frames") or 0)
-            except (TypeError, ValueError):
-                frame_count = 0
-            if frame_count <= 0:
-                frame_count = round(20 * fps)
-        requested_frames.append(max(
-            frame_count, round(5 * fps),
-        ))
+            frame_count = _standard_clip_frame_count(
+                saved_plan,
+                fps=fps,
+                min_clip_frames=min_frames,
+                fallback_frames=saved_plan.get("duration_frames"),
+            )
+        requested_frames.append(frame_count)
     if director_strategy in {BOUNDED_START_END, OMNI_REFERENCE}:
         frame_schedule = []
         maximum_frames = int(
@@ -3206,7 +3200,7 @@ def _rerun_clip_video_impl(out_dir: str, pid: str, clip_index: int, prompt_overr
     except (TypeError, ValueError):
         expected_frames = None
     clip_validation_profile = _validation_profile_for_pipeline(
-        params, is_master=False, clip_count=len(clips), expected_frames=expected_frames,
+        validation_params, is_master=False, clip_count=len(clips), expected_frames=expected_frames,
     )
     clip_media_path = os.path.join(clip_out_dir, new_filename)
     approved_video = clip.get("video_filename")
@@ -6017,8 +6011,19 @@ def _resume_pipeline_reserved(pid: str, out_dir: str) -> tuple[bool, str]:
         "_director_closing_blocking": c.get("_director_closing_blocking"),
         "_director_audio_plan": c.get("_director_audio_plan"),
     } for c in saved_clips]
-    if data.get("status") in {"paused", "queued", "running"} and isinstance(data.get("review_clip_plans"), list) and len(data["review_clip_plans"]) == len(saved_clips):
-        clip_plans = copy.deepcopy(data["review_clip_plans"])
+    if (
+        data.get("status") in {"paused", "queued", "running", "failed", "cancelled", "interrupted"}
+        and isinstance(data.get("review_clip_plans"), list)
+        and len(data["review_clip_plans"]) == len(saved_clips)
+    ):
+        reused_plans = copy.deepcopy(data["review_clip_plans"])
+        for _i, (_rp, _sc) in enumerate(zip(reused_plans, saved_clips)):
+            if isinstance(_rp, dict):
+                if _sc.get("image_prompt") is not None and _rp.get("image_prompt") != _sc.get("image_prompt"):
+                    _rp["image_prompt"] = _sc["image_prompt"]
+                if _sc.get("video_prompt") is not None and _rp.get("video_prompt") != _sc.get("video_prompt"):
+                    _rp["video_prompt"] = _sc["video_prompt"]
+        clip_plans = reused_plans
     planned_clips = [c.get("planned_clip") for c in saved_clips]
     clip_images = [c.get("start_image_filename") for c in saved_clips]
     clip_keyframes = [c.get("keyframe_filenames", []) or [] for c in saved_clips]
@@ -8502,11 +8507,11 @@ def _run_video_generation(pid: str, params: dict, clip_plans: list[dict],
                     label=f"Director shot {clip_index + 1}",
                 )
 
-        if h3_timing_repaired:
-            # Keep uploaded-audio/video slicing and every later Dashboard
-            # repair on the same continuous timeline as the repaired frame
-            # schedule. Carried residual rounding prevents each small lattice
-            # adjustment from accumulating into A/V drift across the project.
+        def _sync_planned_clips_to_schedule() -> None:
+            # Keep uploaded-audio/video slicing, F4 validation, and every later
+            # Dashboard repair on the same continuous timeline as the queued
+            # native frame schedule so FPS conversion or lattice rounding never
+            # leaves planned duration_frames stale.
             try:
                 timeline_cursor = float(
                     (planned_clips[0] if planned_clips else {}).get("start")
@@ -8540,6 +8545,9 @@ def _run_video_generation(pid: str, params: dict, clip_plans: list[dict],
                 clip_plans=clip_plans,
             )
 
+        if h3_timing_repaired:
+            _sync_planned_clips_to_schedule()
+
         # Quantize to the model's (latent*n + 1) frame lattice WITHOUT letting
         # the error compound. Floor-snapping each clip independently lost 0-7
         # frames per clip (an 8s clip = 200 frames @25fps floors to 193 —
@@ -8553,6 +8561,12 @@ def _run_video_generation(pid: str, params: dict, clip_plans: list[dict],
             per_clip_frames = _quantize_clip_frame_schedule(
                 per_clip_frames, _min_f, _latent,
             )
+            if any(
+                clip_index >= len(planned_clips)
+                or (planned_clips[clip_index] or {}).get("duration_frames") != frame_count
+                for clip_index, frame_count in enumerate(per_clip_frames)
+            ):
+                _sync_planned_clips_to_schedule()
         total_frames = sum(per_clip_frames)
         max_clip_frames = max(per_clip_frames) if per_clip_frames else round(5 * fps)
         # LTX-2 has been user-validated with a single expanded window for
