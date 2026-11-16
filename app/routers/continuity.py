@@ -88,6 +88,3 @@ def build_continuity_router(
 
 
 __all__ = ["build_continuity_router"]
-"""<|end|><|start|>assist<|channel|>analysis<|message|>Create alias router file for cross_family_continuity name.<|end|><|start|><|start|>assistant to=write<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="path">
-/home/yuri/Documentos/cine_local/cue_studio/app/routers/cross_family_continuity.py
-build_cross_family_continuity_router = build_continuity_router

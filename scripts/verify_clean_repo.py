@@ -49,6 +49,16 @@ CKPT_ALLOWLIST_DIRS = {
     "app/ckpts",
 }
 
+# Reversa bug-registry catalogs are small, generated, machine-readable
+# indexes of the bug records (one JSON object per line). They are source
+# artifacts of the Reversa workflow, not dataset blobs, and the registry
+# is intentionally tracked so the bug history survives a fresh clone.
+# The guard still applies to every other .jsonl/.csv in the repository.
+DATASET_ALLOWLIST_FILES = {
+    "_reversa_bugs/editor-media/generated/catalog.jsonl",
+    "_reversa_bugs/story-duration/generated/catalog.jsonl",
+}
+
 # File extensions that mark a file as a "weight / dataset blob" we
 # never want in tracked source (CKPT_ALLOWLIST_DIRS excepted).
 WEIGHT_EXTENSIONS = {
@@ -168,6 +178,8 @@ def _check_weights_and_datasets(files: list[str]) -> list[str]:
                 f"outside {sorted(CKPT_ALLOWLIST_DIRS)}"
             )
         elif suffix in DATASET_EXTENSIONS:
+            if rel in DATASET_ALLOWLIST_FILES:
+                continue
             violations.append(
                 f"[dataset] {rel}: extension {suffix} must not be tracked; "
                 "move to external storage"
