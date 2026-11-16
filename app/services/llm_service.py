@@ -1337,6 +1337,14 @@ def _count_local_tokens(text: str) -> Optional[int]:
         return None
 
 
+def _metric_float(value) -> Optional[float]:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
+
+
 def _build_generation_metrics(
     *,
     usage: Optional[dict],
@@ -1348,6 +1356,7 @@ def _build_generation_metrics(
     thinking_budget: int,
     max_new_tokens: int,
     total_tokens: int,
+    ttft_ms: Optional[float] = None,
 ) -> dict:
     """Normalize completion diagnostics from streaming and non-streaming APIs."""
 
@@ -1374,6 +1383,17 @@ def _build_generation_metrics(
     elif answer_text:
         answer_tokens = _count_local_tokens(answer_text)
 
+    prompt_ms = _metric_float(timings.get("prompt_ms"))
+    predicted_ms = _metric_float(timings.get("predicted_ms"))
+    tokens_per_second = _metric_float(timings.get("predicted_per_second"))
+    if tokens_per_second is None and completion_tokens and predicted_ms and predicted_ms > 0:
+        tokens_per_second = round(float(completion_tokens) / (predicted_ms / 1000.0), 2)
+    elif tokens_per_second is not None:
+        tokens_per_second = round(tokens_per_second, 2)
+    resolved_ttft_ms = round(ttft_ms, 2) if ttft_ms is not None else (
+        round(prompt_ms, 2) if prompt_ms is not None else None
+    )
+
     finish = str(finish_reason or "unknown")
     return {
         "model_id": _model_id,
@@ -1387,6 +1407,10 @@ def _build_generation_metrics(
         "thinking_budget_tokens": int(thinking_budget or 0),
         "requested_answer_tokens": int(max_new_tokens),
         "request_max_tokens": int(total_tokens),
+        "prompt_ms": round(prompt_ms, 2) if prompt_ms is not None else None,
+        "predicted_ms": round(predicted_ms, 2) if predicted_ms is not None else None,
+        "tokens_per_second": tokens_per_second,
+        "ttft_ms": resolved_ttft_ms,
     }
 
 
@@ -1396,12 +1420,17 @@ def _log_generation_metrics(metrics: dict) -> None:
     reasoning = metrics.get("reasoning_tokens")
     answer = metrics.get("answer_tokens")
     effort = metrics.get("reasoning_effort") or "off/default"
+    extra = ""
+    if metrics.get("tokens_per_second") is not None:
+        extra += f", tok_s={metrics['tokens_per_second']}"
+    if metrics.get("ttft_ms") is not None:
+        extra += f", ttft_ms={metrics['ttft_ms']}"
     print(
         "[LLM] Completion telemetry: "
         f"reasoning={reasoning if reasoning is not None else '?'} tokens, "
         f"answer={answer if answer is not None else '?'} tokens, "
         f"effort={effort}, budget={metrics.get('thinking_budget_tokens', 0)}, "
-        f"finish={metrics.get('finish_reason', 'unknown')}"
+        f"finish={metrics.get('finish_reason', 'unknown')}{extra}"
     )
 
 
@@ -2868,6 +2897,8 @@ def generate_streaming(
     final_usage = {}
     final_timings = {}
     finish_reason = "unknown"
+    ttft_ms: Optional[float] = None
+    req_started = time.monotonic()
     try:
         resp = requests.post(
             f"{_server_url()}/v1/chat/completions",
@@ -2902,6 +2933,8 @@ def generate_streaming(
                 # With --jinja, Qwen3.5 may send reasoning via separate field
                 reasoning_token = delta.get("reasoning_content", "")
                 if reasoning_token:
+                    if ttft_ms is None:
+                        ttft_ms = (time.monotonic() - req_started) * 1000.0
                     reasoning_content += reasoning_token
                     if not in_reasoning:
                         in_reasoning = True
@@ -2911,6 +2944,8 @@ def generate_streaming(
 
                 token = delta.get("content", "")
                 if token:
+                    if ttft_ms is None:
+                        ttft_ms = (time.monotonic() - req_started) * 1000.0
                     raw_content += token
                     # Build display: thinking (if any) + content so far
                     display = ""
@@ -2958,6 +2993,7 @@ def generate_streaming(
         thinking_budget=thinking_budget,
         max_new_tokens=max_new_tokens,
         total_tokens=total_tokens,
+        ttft_ms=ttft_ms,
     )
     print(
         f"[LLM] Streaming complete: {len(raw_content)} chars, "

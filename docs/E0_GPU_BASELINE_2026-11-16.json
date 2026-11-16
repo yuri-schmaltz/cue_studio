@@ -1,0 +1,624 @@
+{
+  "schema_version": 1,
+  "stage": "E0",
+  "mode": "gpu",
+  "generated_at_utc": "2026-11-16T17:30:27Z",
+  "environment": {
+    "revision": {
+      "git_commit": "4e756350b96da620d5560e5bb09ee94bb7596110",
+      "git_dirty": true,
+      "app_version": "2.5.2"
+    },
+    "versions": {
+      "python": "3.11.18",
+      "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+      "pytorch": "2.10.0+cu130",
+      "cuda": "13.0",
+      "node": "v22.23.5",
+      "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+      "llama_server": "version: 0.8.0-dev (build 11960, commit 8642541b2)\nbuilt with GNU 11.4.0 for Linux x86_64"
+    },
+    "hardware": {
+      "cpu_count": 40,
+      "ram_total_mb": {
+        "kind": "measured",
+        "value": 64263.9,
+        "unit": "MB",
+        "source": "/proc/meminfo"
+      },
+      "ram_available_mb": {
+        "kind": "measured",
+        "value": 53142.0,
+        "unit": "MB",
+        "source": "/proc/meminfo"
+      },
+      "gpu": {
+        "name": {
+          "kind": "measured",
+          "value": "NVIDIA GeForce RTX 3060",
+          "unit": "",
+          "source": "nvidia-smi"
+        },
+        "vram_total_mib": {
+          "kind": "measured",
+          "value": 12288.0,
+          "unit": "MiB",
+          "source": "nvidia-smi"
+        },
+        "vram_free_mib": {
+          "kind": "measured",
+          "value": 11151.0,
+          "unit": "MiB",
+          "source": "nvidia-smi"
+        }
+      }
+    }
+  },
+  "reference_projects": {
+    "brief_narrative_3s": {
+      "id": "brief_narrative_3s",
+      "title": "Tomada narrativa de 3 s",
+      "pipeline_type": "short_film_story",
+      "target_duration_s": 3,
+      "expected_clips": 1,
+      "resolution": "512x288",
+      "fps": 24,
+      "seed": 848924477,
+      "image_model": "flux2_klein_9b",
+      "video_model": "ltx2_22B_distilled_1_1"
+    },
+    "three_clip_reviewed": {
+      "id": "three_clip_reviewed",
+      "title": "Producao de tres clipes com revisoes manuais",
+      "pipeline_type": "short_film_story",
+      "target_duration_s": 12,
+      "expected_clips": 3,
+      "resolution": "512x288",
+      "fps": 24,
+      "seed": 381117052,
+      "image_model": "flux2_klein_9b",
+      "video_model": "ltx2_22B_distilled_1_1"
+    },
+    "musical_22_scenes_255s": {
+      "id": "musical_22_scenes_255s",
+      "title": "Roteiro musical com 22 cenas e 255 s",
+      "pipeline_type": "music_video",
+      "target_duration_s": 255,
+      "expected_clips": 22,
+      "resolution": "512x288",
+      "fps": 24,
+      "seed": 424242,
+      "image_model": "flux2_klein_9b",
+      "video_model": "ltx2_22B_distilled_1_1"
+    }
+  },
+  "musical_22_scene_validation": {
+    "passed": true,
+    "scene_count": 22,
+    "anchored_scene_count": 22,
+    "status": "full_track",
+    "uncovered_seconds": 0.0,
+    "gap_count": 0,
+    "track_duration_seconds": 255
+  },
+  "wizard_checkpoints": {},
+  "scenarios": {
+    "musical_22_scenes_255s": {
+      "validation": {
+        "passed": true,
+        "scene_count": 22,
+        "anchored_scene_count": 22,
+        "status": "full_track",
+        "uncovered_seconds": 0.0,
+        "gap_count": 0,
+        "track_duration_seconds": 255
+      },
+      "render": {
+        "kind": "missing",
+        "value": null,
+        "unit": "s",
+        "reason": "Structure-only gate before full render"
+      }
+    },
+    "brief_narrative_3s_gpu": {
+      "runs": [
+        {
+          "repetition": 1,
+          "cache_state": "cold",
+          "run_dir": "app/.cache/e0-gpu-20261116-141454-rep1",
+          "pipeline_id": "ca3f8247",
+          "metrics": {
+            "queue_ms": {
+              "kind": "measured",
+              "value": 0.0,
+              "unit": "ms",
+              "source": "single_job"
+            },
+            "load_ms": {
+              "kind": "measured",
+              "value": 19563.6,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "planning_ms": {
+              "kind": "measured",
+              "value": 51606.82,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "render_ms": {
+              "kind": "measured",
+              "value": 157374.0,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "export_ms": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Measured separately in Editor suite"
+            },
+            "total_ms": {
+              "kind": "measured",
+              "value": 290728.71,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "peak_ram_mb": {
+              "kind": "measured",
+              "value": 44759.0,
+              "unit": "MB",
+              "source": "psutil"
+            },
+            "peak_vram_mib": {
+              "kind": "measured",
+              "value": 5320.0,
+              "unit": "MiB",
+              "source": "nvidia-smi"
+            },
+            "tokens_per_second": {
+              "kind": "measured",
+              "value": 10.52,
+              "unit": "tok/s",
+              "source": "llama-server"
+            },
+            "ttft_ms": {
+              "kind": "measured",
+              "value": 18870.2,
+              "unit": "ms",
+              "source": "llama-server"
+            }
+          },
+          "frames": {
+            "planned": {
+              "kind": "measured",
+              "value": 73,
+              "unit": "frames",
+              "source": "runtime"
+            },
+            "delivered": {
+              "kind": "measured",
+              "value": 71,
+              "unit": "frames",
+              "source": "ffprobe"
+            },
+            "video_seconds": {
+              "kind": "measured",
+              "value": 2.84,
+              "unit": "s",
+              "source": "ffprobe"
+            },
+            "container_seconds": {
+              "kind": "measured",
+              "value": 2.89,
+              "unit": "s",
+              "source": "ffprobe"
+            }
+          }
+        },
+        {
+          "repetition": 2,
+          "cache_state": "warm",
+          "run_dir": "app/.cache/e0-gpu-20261116-141454-rep2",
+          "pipeline_id": "9a76d34b",
+          "metrics": {
+            "queue_ms": {
+              "kind": "measured",
+              "value": 0.0,
+              "unit": "ms",
+              "source": "single_job"
+            },
+            "load_ms": {
+              "kind": "measured",
+              "value": 18574.82,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "planning_ms": {
+              "kind": "measured",
+              "value": 83465.97,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "render_ms": {
+              "kind": "measured",
+              "value": 164577.07,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "export_ms": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Measured separately in Editor suite"
+            },
+            "total_ms": {
+              "kind": "measured",
+              "value": 328585.92,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "peak_ram_mb": {
+              "kind": "measured",
+              "value": 43991.6,
+              "unit": "MB",
+              "source": "psutil"
+            },
+            "peak_vram_mib": {
+              "kind": "measured",
+              "value": 5281.0,
+              "unit": "MiB",
+              "source": "nvidia-smi"
+            },
+            "tokens_per_second": {
+              "kind": "measured",
+              "value": 6.48,
+              "unit": "tok/s",
+              "source": "llama-server"
+            },
+            "ttft_ms": {
+              "kind": "measured",
+              "value": 35361.93,
+              "unit": "ms",
+              "source": "llama-server"
+            }
+          },
+          "frames": {
+            "planned": {
+              "kind": "measured",
+              "value": 73,
+              "unit": "frames",
+              "source": "runtime"
+            },
+            "delivered": {
+              "kind": "measured",
+              "value": 71,
+              "unit": "frames",
+              "source": "ffprobe"
+            },
+            "video_seconds": {
+              "kind": "measured",
+              "value": 2.84,
+              "unit": "s",
+              "source": "ffprobe"
+            },
+            "container_seconds": {
+              "kind": "measured",
+              "value": 2.89,
+              "unit": "s",
+              "source": "ffprobe"
+            }
+          }
+        },
+        {
+          "repetition": 3,
+          "cache_state": "warm",
+          "run_dir": "app/.cache/e0-gpu-20261116-141454-rep3",
+          "pipeline_id": "f68c38ec",
+          "metrics": {
+            "queue_ms": {
+              "kind": "measured",
+              "value": 0.0,
+              "unit": "ms",
+              "source": "single_job"
+            },
+            "load_ms": {
+              "kind": "measured",
+              "value": 18048.2,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "planning_ms": {
+              "kind": "measured",
+              "value": 60572.6,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "render_ms": {
+              "kind": "measured",
+              "value": 156552.63,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "export_ms": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Measured separately in Editor suite"
+            },
+            "total_ms": {
+              "kind": "measured",
+              "value": 294655.12,
+              "unit": "ms",
+              "source": "runtime"
+            },
+            "peak_ram_mb": {
+              "kind": "measured",
+              "value": 43229.6,
+              "unit": "MB",
+              "source": "psutil"
+            },
+            "peak_vram_mib": {
+              "kind": "measured",
+              "value": 4477.0,
+              "unit": "MiB",
+              "source": "nvidia-smi"
+            },
+            "tokens_per_second": {
+              "kind": "measured",
+              "value": 10.18,
+              "unit": "tok/s",
+              "source": "llama-server"
+            },
+            "ttft_ms": {
+              "kind": "measured",
+              "value": 18297.18,
+              "unit": "ms",
+              "source": "llama-server"
+            }
+          },
+          "frames": {
+            "planned": {
+              "kind": "measured",
+              "value": 73,
+              "unit": "frames",
+              "source": "runtime"
+            },
+            "delivered": {
+              "kind": "measured",
+              "value": 69,
+              "unit": "frames",
+              "source": "ffprobe"
+            },
+            "video_seconds": {
+              "kind": "measured",
+              "value": 2.76,
+              "unit": "s",
+              "source": "ffprobe"
+            },
+            "container_seconds": {
+              "kind": "measured",
+              "value": 2.89,
+              "unit": "s",
+              "source": "ffprobe"
+            }
+          }
+        }
+      ],
+      "summary": {
+        "repetition_count": 3,
+        "metrics": {
+          "queue_ms": {
+            "sample_count": 3,
+            "median": {
+              "kind": "measured",
+              "value": 0.0,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "worst": {
+              "kind": "measured",
+              "value": 0.0,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "p95": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Sample size 3 < 20; p95 deferred until sufficient samples"
+            }
+          },
+          "load_ms": {
+            "sample_count": 3,
+            "median": {
+              "kind": "measured",
+              "value": 18574.82,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "worst": {
+              "kind": "measured",
+              "value": 19563.6,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "p95": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Sample size 3 < 20; p95 deferred until sufficient samples"
+            }
+          },
+          "planning_ms": {
+            "sample_count": 3,
+            "median": {
+              "kind": "measured",
+              "value": 60572.6,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "worst": {
+              "kind": "measured",
+              "value": 83465.97,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "p95": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Sample size 3 < 20; p95 deferred until sufficient samples"
+            }
+          },
+          "render_ms": {
+            "sample_count": 3,
+            "median": {
+              "kind": "measured",
+              "value": 157374.0,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "worst": {
+              "kind": "measured",
+              "value": 164577.07,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "p95": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Sample size 3 < 20; p95 deferred until sufficient samples"
+            }
+          },
+          "export_ms": {
+            "median": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Measured separately in Editor suite"
+            },
+            "worst": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Measured separately in Editor suite"
+            },
+            "p95": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Measured separately in Editor suite"
+            }
+          },
+          "total_ms": {
+            "sample_count": 3,
+            "median": {
+              "kind": "measured",
+              "value": 294655.12,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "worst": {
+              "kind": "measured",
+              "value": 328585.92,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "p95": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Sample size 3 < 20; p95 deferred until sufficient samples"
+            }
+          },
+          "peak_ram_mb": {
+            "sample_count": 3,
+            "median": {
+              "kind": "measured",
+              "value": 43991.6,
+              "unit": "MB",
+              "source": "aggregated"
+            },
+            "worst": {
+              "kind": "measured",
+              "value": 44759.0,
+              "unit": "MB",
+              "source": "aggregated"
+            },
+            "p95": {
+              "kind": "missing",
+              "value": null,
+              "unit": "MB",
+              "reason": "Sample size 3 < 20; p95 deferred until sufficient samples"
+            }
+          },
+          "peak_vram_mib": {
+            "sample_count": 3,
+            "median": {
+              "kind": "measured",
+              "value": 5281.0,
+              "unit": "MiB",
+              "source": "aggregated"
+            },
+            "worst": {
+              "kind": "measured",
+              "value": 5320.0,
+              "unit": "MiB",
+              "source": "aggregated"
+            },
+            "p95": {
+              "kind": "missing",
+              "value": null,
+              "unit": "MiB",
+              "reason": "Sample size 3 < 20; p95 deferred until sufficient samples"
+            }
+          },
+          "tokens_per_second": {
+            "sample_count": 3,
+            "median": {
+              "kind": "measured",
+              "value": 10.18,
+              "unit": "tok/s",
+              "source": "aggregated"
+            },
+            "worst": {
+              "kind": "measured",
+              "value": 6.48,
+              "unit": "tok/s",
+              "source": "aggregated"
+            },
+            "p95": {
+              "kind": "missing",
+              "value": null,
+              "unit": "tok/s",
+              "reason": "Sample size 3 < 20; p95 deferred until sufficient samples"
+            }
+          },
+          "ttft_ms": {
+            "sample_count": 3,
+            "median": {
+              "kind": "measured",
+              "value": 18870.2,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "worst": {
+              "kind": "measured",
+              "value": 35361.93,
+              "unit": "ms",
+              "source": "aggregated"
+            },
+            "p95": {
+              "kind": "missing",
+              "value": null,
+              "unit": "ms",
+              "reason": "Sample size 3 < 20; p95 deferred until sufficient samples"
+            }
+          }
+        }
+      }
+    }
+  }
+}

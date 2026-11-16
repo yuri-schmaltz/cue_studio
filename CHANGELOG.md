@@ -1,5 +1,6 @@
 # Cue Studio Changelog
 
+- 16/11: fechadas as falhas de erro/OOM e retry por clip do Director (`launch.py`, `wgp.py`, `oom_detect.py`, `director_pipeline.py`, `directorPlanningSlice.ts`, `DirectorBriefingColumn.tsx`) e concluída a entrega E0 de `docs/PLANO_OTIMIZACAO_PRODUCAO.md` (projetos de referência, recibos estruturados `docs/E0_BASELINE_RECEIPT.json` e `docs/E0_GPU_BASELINE_2026-11-16.json`, telemetria LLM `tok_s`/`ttft_ms` e job `wizard-browser` na CI).
 - 06/11: planejamento de vídeos breves e geração respeitam a duração aproximada solicitada; removido piso artificial de cinco segundos. Evidências em `docs/DURATION_BUDGET_2026-11-06.md`.
 
 ## Em desenvolvimento, 05/11/2026

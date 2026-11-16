@@ -1,3 +1,8 @@
+## Atualização E0 e falhas do Director, 16/11
+
+- Fechados os itens de [docs/HANDOFF_DIRECTOR_FALHAS.md](docs/HANDOFF_DIRECTOR_FALHAS.md): `cmd == "error"` em `app/launch.py` preserva a causa real e popula `oom_info`, `app/wgp.py` mantém o texto cru nas falhas de VRAM/RAM, os lookups aninhados do Director usam `_find_pipeline_file` e o retry por clip em `ImagePromptsReview` usa o fluxo client-side `directorRegenerateClipImage`.
+- Concluída a etapa **E0** de [docs/PLANO_OTIMIZACAO_PRODUCAO.md](docs/PLANO_OTIMIZACAO_PRODUCAO.md): três projetos de referência em `app/services/e0_baseline.py`, smoke reprodutível via `scripts/e0_wizard_smoke.py`, teste E2E de navegador com reinício entre portas e exportação no Editor (`tests/test_wizard_e2e_browser.py` + job `wizard-browser` no CI) e baselines registrados em [recibo determinístico](docs/E0_BASELINE_RECEIPT.json) e [recibo RTX 3060](docs/E0_GPU_BASELINE_2026-11-16.json).
+
 ## Atualização de duração, 06/11
 
 [Correção e medição real](docs/DURATION_BUDGET_2026-11-06.md): planejamento breve e piso de geração corrigidos. Pedido 3s: vídeo 2,76s, contêiner 2,89s, margem ±0,25s. Pacotes atualizados disponíveis; sessão instalada preservada por haver produção ativa.
