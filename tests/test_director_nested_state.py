@@ -12,9 +12,20 @@ def test_nested_pipeline_is_listed_loaded_and_keeps_workspace(tmp_path):
     path=folder/'_director_pipeline_abc12345.json'
     path.write_text(json.dumps(state))
     assert pipeline._find_pipeline_file(str(tmp_path),'abc12345')==str(path)
+    assert pipeline._find_pipeline_state_file('abc12345',str(tmp_path))==str(path)
     assert pipeline.load_pipeline_state(str(tmp_path),'abc12345')['workspace']=='my-project'
     assert pipeline.list_pipeline_states(str(tmp_path))[0]['workspace']=='my-project'
     assert pipeline.load_pipeline_state(str(tmp_path/'my-project'),'abc12345')['pipeline_id']=='abc12345'
+
+
+def test_nested_pipeline_tag_update_works_from_projects_root(tmp_path):
+    folder=tmp_path/'my-project/.director/tag12345'
+    folder.mkdir(parents=True)
+    state={'pipeline_id':'tag12345','status':'completed','clips':[{'clip_index':0}],'output_files':[]}
+    path=folder/'_director_pipeline_tag12345.json'
+    path.write_text(json.dumps(state))
+    assert pipeline._update_clip_tag_locked(str(tmp_path),'tag12345',0,'favorite') is True
+    assert json.loads(path.read_text())['clips'][0]['tag']=='favorite'
 
 
 def test_legacy_layout_and_path_isolation(tmp_path):

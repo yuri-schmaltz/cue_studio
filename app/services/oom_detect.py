@@ -30,6 +30,10 @@ _OOM_SIGNATURES = (
     "outofmemoryerror",       # the exception class name (lowercased)
     "cublas_status_alloc",    # cuBLAS allocator failure (sometimes wraps OOM)
     "cudnn_status_alloc",     # cuDNN allocator failure (same)
+    "insufficient vram",      # wgp friendly VRAM message
+    "unsufficient ram",       # wgp friendly RAM message (upstream spelling)
+    "insufficient ram",       # friendly RAM message variant
+    "ran out of vram",        # wgp friendly audio/music VRAM message
 )
 
 
@@ -78,3 +82,27 @@ def detect_oom(exception: Exception, current_coefficient: float = 0.80) -> Optio
         # already in the server log via traceback.print_exc().
         "message": str(exception)[:300],
     }
+
+
+def build_stream_error_updates(
+    data: object,
+    current_coefficient: float = 0.80,
+) -> dict[str, object]:
+    """Build job update fields from a worker stream ``error`` payload.
+
+    Preserves the worker's error message in ``error`` (so ``finish_job`` does
+    not fall back to the generic ``"Generation failed"`` literal) and attaches
+    ``oom_info`` whenever the message matches an OOM/VRAM signature.
+    """
+    raw = data if isinstance(data, str) else getattr(data, "message", None)
+    if raw is None:
+        raw = "" if data is None else str(data)
+    err_text = str(raw).strip() or "Generation failed"
+    updates: dict[str, object] = {
+        "error": err_text,
+        "message": f"Error: {err_text}",
+    }
+    oom = detect_oom(RuntimeError(err_text), current_coefficient)
+    if oom:
+        updates["oom_info"] = oom
+    return updates

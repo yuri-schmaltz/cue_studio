@@ -26225,7 +26225,14 @@ def _run_generation(job_id: str, *, finalize: bool = True) -> bool:
                         print(f"\n  [ERROR] {data}")
                         in_status_line = False
                         task_error = True
-                        update_job(job, message=f"Error: {data}")
+                        try:
+                            from services.oom_detect import build_stream_error_updates
+                            _coef = float(wgp.server_config.get("vram_safety_coefficient", 0.80))
+                            error_updates = build_stream_error_updates(data, _coef)
+                        except Exception:
+                            _err_text = str(getattr(data, "message", None) or data or "Generation failed").strip() or "Generation failed"
+                            error_updates = {"error": _err_text, "message": f"Error: {_err_text}"}
+                        update_job(job, **error_updates)
                     elif cmd == "progress":
                         if isinstance(data, list) and len(data) >= 2:
                             progress_updates = {}
@@ -27335,6 +27342,7 @@ def _run_generation(job_id: str, *, finalize: bool = True) -> bool:
                     **deferred_updates,
                 )
 
+            resolved_error = None if success else (job.get("error") or failure_reason)
             finish_job(
                 job,
                 "completed" if success else "failed",
@@ -27342,8 +27350,8 @@ def _run_generation(job_id: str, *, finalize: bool = True) -> bool:
                 step=0,
                 total_steps=0,
                 phase="",
-                message="Done" if success else failure_reason,
-                error=None if success else (job.get("error") or failure_reason),
+                message="Done" if success else resolved_error,
+                error=resolved_error,
             )
             return success and job.get("status") == "completed"
 

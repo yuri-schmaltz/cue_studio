@@ -95,6 +95,124 @@ async function planStructure(state: {
   })
 }
 
+function resolveClipRefs(
+  clip: import('../types').PlannedClip | undefined,
+  allRefs: string[],
+  speakerImagePaths: Record<string, string>,
+): string[] {
+  const dominantSpeaker = clip?.dominant_speaker
+  if (dominantSpeaker && speakerImagePaths[dominantSpeaker]) {
+    const speakerImg = speakerImagePaths[dominantSpeaker]
+    return [speakerImg, ...allRefs.filter(r => r !== speakerImg)]
+  }
+  return allRefs
+}
+
+async function prepareStartImageGenerator(
+  get: Parameters<StateCreator<AppState, [], [], DirectorPlanningSlice>>[1],
+  deps: DirectorPlanningDeps,
+) {
+  const {
+    params,
+    selectedModelPerMode,
+    savedParamsPerMode,
+    savedLoraPerMode,
+    directorResolution,
+    directorAspectRatio,
+  } = get()
+  const imageModel = selectedModelPerMode.image || 'flux2_klein_9b'
+  const imageOptions = await api.fetchModelOptions(imageModel).catch(() => null)
+  const directorRes = deps.resolveResolution(
+    imageOptions,
+    directorResolution,
+    directorAspectRatio,
+  )
+  const imageParams = {
+    ...(savedParamsPerMode.image || { num_inference_steps: 4, guidance_scale: 1 }),
+    resolution: directorRes,
+  }
+  const imageLora = savedLoraPerMode.image
+  const pp: Record<string, unknown> = {}
+  const imgSpatial = get().directorImageSpatialUpsampling
+  if (imgSpatial) pp.spatial_upsampling = imgSpatial
+  const imgGrainIntensity = get().directorImageFilmGrainIntensity
+  if (imgGrainIntensity > 0) {
+    pp.film_grain_intensity = imgGrainIntensity
+    pp.film_grain_saturation = get().directorImageFilmGrainSaturation
+  }
+
+  return async (prompt: string, refs: string[], label: string): Promise<{ file: File; filename: string }> => {
+    const genParams = {
+      model_type: imageModel,
+      prompt,
+      image_refs: refs,
+      image_mode: 1,
+      num_inference_steps: imageParams.num_inference_steps,
+      guidance_scale: imageParams.guidance_scale,
+      video_prompt_type: refs.length ? 'KI' : '',
+      resolution: imageParams.resolution,
+      seed: -1,
+      settings_version: 2.52,
+      generation_mode: 'image',
+      repeat_generation: 1,
+      negative_prompt: '',
+      video_length: 1,
+      activated_loras: imageLora?.activated_loras || params.activated_loras || [],
+      loras_multipliers: imageLora?.loras_multipliers || params.loras_multipliers || '',
+      ...pp,
+    }
+    const { job_id } = await api.submitGeneration(genParams)
+    deps.setImageGenJob(job_id)
+    let outputFiles: string[] = []
+    let attempts = 0
+    const maxAttempts = 300
+    const imageSequence = deps.getImageGenSequence()
+    const stopImagePoll = () => {
+      const poll = deps.getImageGenPoll()
+      if (poll !== null) {
+        clearInterval(poll)
+        deps.setImageGenPoll(null)
+      }
+    }
+    const imagePoll = setInterval(() => {
+      if (imageSequence !== deps.getImageGenSequence()) stopImagePoll()
+    }, 2000)
+    deps.setImageGenPoll(imagePoll)
+    try {
+      if (imageSequence !== deps.getImageGenSequence()) {
+        throw new Error('Image generation cancelled')
+      }
+      while (attempts < maxAttempts) {
+        if (imageSequence !== deps.getImageGenSequence()) {
+          throw new Error('Image generation cancelled')
+        }
+        await new Promise(r => setTimeout(r, 2000))
+        const status = await api.fetchJobStatus(job_id)
+        if (imageSequence !== deps.getImageGenSequence()) {
+          throw new Error('Image generation cancelled')
+        }
+        if (status.status === 'completed') { outputFiles = status.output_files; break }
+        if (status.status === 'cancelled') break
+        if (status.status === 'failed') throw new Error(status.error || `${label} generation failed`)
+        attempts++
+      }
+      if (imageSequence !== deps.getImageGenSequence()) {
+        throw new Error('Image generation cancelled')
+      }
+      if (attempts >= maxAttempts) throw new Error(`${label} generation timed out`)
+      if (outputFiles.length === 0) throw new Error(`No output file for ${label}`)
+      const filename = outputFiles[0]
+      const imgRes = await fetch(api.getFileUrl(filename))
+      const blob = await imgRes.blob()
+      const file = new File([blob], filename, { type: blob.type || 'image/png' })
+      return { file, filename }
+    } finally {
+      stopImagePoll()
+      if (deps.getImageGenJob() === job_id) deps.setImageGenJob(null)
+    }
+  }
+}
+
 export type DirectorPlanningSlice = {
   directorUploadAndAnalyze: (file: File) => Promise<void>
   directorMusicSource: 'upload' | 'generate' | null
@@ -166,6 +284,7 @@ export type DirectorPlanningSlice = {
   cancelDirectorTrackGen: () => boolean
   cancelDirectorImageGen: () => boolean
   directorGenerateStartImages: () => Promise<void>
+  directorRegenerateClipImage: (clipIndex: number) => Promise<void>
   directorApplyToClips: () => void
   directorGenerate: () => void
   directorReset: () => void
@@ -1185,102 +1304,8 @@ export const createDirectorPlanningSlice = (
       return
     }
     const imageGenSequenceAtStart = deps.bumpImageGenSequence()
-    const { directorClipPlans, directorPlannedClips, params, selectedModelPerMode, savedParamsPerMode, savedLoraPerMode, directorResolution, directorAspectRatio, directorSceneDescription } = get()
+    const { directorClipPlans, directorPlannedClips, directorSceneDescription } = get()
     if (!directorClipPlans.length) return
-
-    const imageModel = selectedModelPerMode.image || 'flux2_klein_9b'
-    const imageOptions = await api.fetchModelOptions(imageModel).catch(() => null)
-    const directorRes = deps.resolveResolution(
-      imageOptions,
-      directorResolution,
-      directorAspectRatio,
-    )
-    const imageParams = savedParamsPerMode.image || { num_inference_steps: 4, guidance_scale: 1, resolution: directorRes }
-    imageParams.resolution = directorRes
-    const imageLora = savedLoraPerMode.image
-
-    const buildImgPostProc = (): Record<string, unknown> => {
-      const pp: Record<string, unknown> = {}
-      const imgSpatial = get().directorImageSpatialUpsampling
-      if (imgSpatial) pp.spatial_upsampling = imgSpatial
-      const imgGrainIntensity = get().directorImageFilmGrainIntensity
-      if (imgGrainIntensity > 0) {
-        pp.film_grain_intensity = imgGrainIntensity
-        pp.film_grain_saturation = get().directorImageFilmGrainSaturation
-      }
-      return pp
-    }
-
-    const genImage = async (prompt: string, refs: string[], label: string): Promise<{ file: File; filename: string }> => {
-      const genParams = {
-        model_type: imageModel,
-        prompt,
-        image_refs: refs,
-        image_mode: 1,
-        num_inference_steps: imageParams.num_inference_steps,
-        guidance_scale: imageParams.guidance_scale,
-        video_prompt_type: refs.length ? 'KI' : '',
-        resolution: imageParams.resolution,
-        seed: -1,
-        settings_version: 2.52,
-        generation_mode: 'image',
-        repeat_generation: 1,
-        negative_prompt: '',
-        video_length: 1,
-        activated_loras: imageLora?.activated_loras || params.activated_loras || [],
-        loras_multipliers: imageLora?.loras_multipliers || params.loras_multipliers || '',
-        ...buildImgPostProc(),
-      }
-      const { job_id } = await api.submitGeneration(genParams)
-      deps.setImageGenJob(job_id)
-      let outputFiles: string[] = []
-      let attempts = 0
-      const maxAttempts = 300
-      const imageSequence = deps.getImageGenSequence()
-      const stopImagePoll = () => {
-        const poll = deps.getImageGenPoll()
-        if (poll !== null) {
-          clearInterval(poll)
-          deps.setImageGenPoll(null)
-        }
-      }
-      const imagePoll = setInterval(() => {
-        if (imageSequence !== deps.getImageGenSequence()) stopImagePoll()
-      }, 2000)
-      deps.setImageGenPoll(imagePoll)
-      try {
-        if (imageSequence !== deps.getImageGenSequence()) {
-          throw new Error('Image generation cancelled')
-        }
-        while (attempts < maxAttempts) {
-          if (imageSequence !== deps.getImageGenSequence()) {
-            throw new Error('Image generation cancelled')
-          }
-          await new Promise(r => setTimeout(r, 2000))
-          const status = await api.fetchJobStatus(job_id)
-          if (imageSequence !== deps.getImageGenSequence()) {
-            throw new Error('Image generation cancelled')
-          }
-          if (status.status === 'completed') { outputFiles = status.output_files; break }
-          if (status.status === 'cancelled') break
-          if (status.status === 'failed') throw new Error(status.error || `${label} generation failed`)
-          attempts++
-        }
-        if (imageSequence !== deps.getImageGenSequence()) {
-          throw new Error('Image generation cancelled')
-        }
-        if (attempts >= maxAttempts) throw new Error(`${label} generation timed out`)
-        if (outputFiles.length === 0) throw new Error(`No output file for ${label}`)
-        const filename = outputFiles[0]
-        const imgRes = await fetch(api.getFileUrl(filename))
-        const blob = await imgRes.blob()
-        const file = new File([blob], filename, { type: blob.type || 'image/png' })
-        return { file, filename }
-      } finally {
-        stopImagePoll()
-        if (deps.getImageGenJob() === job_id) deps.setImageGenJob(null)
-      }
-    }
 
     if (get().llmStatus?.loaded) {
       try {
@@ -1292,6 +1317,7 @@ export const createDirectorPlanningSlice = (
     set({ directorStep: 'generate_images', directorLoading: true, directorError: null, directorClipImages: [], directorImageGenProgress: null })
 
     try {
+      const genImage = await prepareStartImageGenerator(get, deps)
       let anchorMade = false
       if (!get().directorReferenceImage && !get().directorReferenceImagePath) {
         anchorMade = true
@@ -1323,12 +1349,7 @@ export const createDirectorPlanningSlice = (
           directorImageGenProgress: { current: base + i, total, currentClipLabel: clipLabel, status: 'generating' },
         })
 
-        let clipRefs = allRefs
-        const dominantSpeaker = clip?.dominant_speaker
-        if (dominantSpeaker && speakerImagePaths[dominantSpeaker]) {
-          const speakerImg = speakerImagePaths[dominantSpeaker]
-          clipRefs = [speakerImg, ...allRefs.filter(r => r !== speakerImg)]
-        }
+        const clipRefs = resolveClipRefs(clip, allRefs, speakerImagePaths)
 
         try {
           const { file, filename } = await genImage(plan.image_prompt, clipRefs, clipLabel)
@@ -1378,6 +1399,84 @@ export const createDirectorPlanningSlice = (
         directorImageGenProgress: get().directorImageGenProgress
           ? { ...get().directorImageGenProgress!, status: 'error' }
           : null,
+      })
+    }
+  },
+
+  directorRegenerateClipImage: async (clipIndex) => {
+    const { directorClipPlans, directorPlannedClips } = get()
+    const plan = directorClipPlans[clipIndex]
+    if (!plan) return
+
+    const imageGenSequenceAtStart = deps.bumpImageGenSequence()
+    const clip = directorPlannedClips[clipIndex]
+    const clipLabel = `Clip ${clipIndex + 1} (${clip?.section_label || 'verse'})`
+    const total = get().directorImageGenProgress?.total || directorClipPlans.length
+
+    if (get().llmStatus?.loaded) {
+      try {
+        await api.unloadLlm()
+        set({ llmStatus: { loaded: false, model_id: null, device: null, provider: '' } })
+      } catch { /* best-effort */ }
+    }
+
+    set({
+      directorError: null,
+      directorImageGenProgress: {
+        current: clipIndex,
+        total,
+        currentClipLabel: clipLabel,
+        status: 'generating',
+        error_message: null,
+        failed_clip_index: null,
+        failed_phase: null,
+      },
+    })
+
+    try {
+      const genImage = await prepareStartImageGenerator(get, deps)
+      const { refImagePath: refPath, charPaths, locPaths, speakerImagePaths } = await get()._uploadDirectorRefs()
+      const allRefs = [refPath, ...charPaths, ...locPaths].filter(Boolean) as string[]
+      const clipRefs = resolveClipRefs(clip, allRefs, speakerImagePaths)
+
+      const { file, filename } = await genImage(plan.image_prompt, clipRefs, clipLabel)
+      set(s => {
+        const remaining = s.directorClipImages.filter(image => image.clipIndex !== clipIndex)
+        const updated: DirectorClipImage = {
+          clipIndex,
+          prompt: plan.image_prompt,
+          file,
+          filename,
+        }
+        return {
+          directorError: null,
+          directorClipImages: [...remaining, updated].sort((a, b) => a.clipIndex - b.clipIndex),
+          directorImageGenProgress: {
+            current: total,
+            total,
+            currentClipLabel: '',
+            status: 'done',
+            error_message: null,
+            failed_clip_index: null,
+            failed_phase: null,
+          },
+        }
+      })
+    } catch (clipErr: unknown) {
+      if (imageGenSequenceAtStart !== deps.getImageGenSequence()) return
+      const msg = clipErr instanceof Error ? clipErr.message : 'Image generation failed for this clip'
+      console.error(`Director clip ${clipIndex} image retry failed:`, clipErr)
+      set({
+        directorError: msg,
+        directorImageGenProgress: {
+          current: clipIndex,
+          total,
+          currentClipLabel: `${clipLabel} — failed`,
+          status: 'error',
+          error_message: msg,
+          failed_clip_index: clipIndex,
+          failed_phase: 'image_gen',
+        },
       })
     }
   },

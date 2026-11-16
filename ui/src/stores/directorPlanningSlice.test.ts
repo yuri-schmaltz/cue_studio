@@ -314,4 +314,115 @@ describe('directorPlanningSlice', () => {
       expect.objectContaining({ structure_source: 'script' }),
     )
   })
+
+  it('retries a single failed clip image client-side and clears failed_clip_index', async () => {
+    vi.useFakeTimers()
+    try {
+      state.directorClipPlans = [
+        { clip_index: 0, image_prompt: 'first scene', video_prompt: 'move 1' },
+        { clip_index: 1, image_prompt: 'second scene', video_prompt: 'move 2' },
+      ]
+      state.directorPlannedClips = [
+        { section_label: 'intro' },
+        { section_label: 'verse', dominant_speaker: 'spk_1' },
+      ]
+      state.directorClipImages = [
+        { clipIndex: 0, prompt: 'first scene', file: new File(['0'], 'clip0.png'), filename: 'clip0.png' },
+      ]
+      state.directorImageGenProgress = {
+        current: 1,
+        total: 2,
+        currentClipLabel: 'Clip 2 (verse) — failed',
+        status: 'error',
+        error_message: 'CUDA out of memory',
+        failed_clip_index: 1,
+        failed_phase: 'image_gen',
+      }
+      state.directorError = 'CUDA out of memory'
+      state._uploadDirectorRefs = vi.fn().mockResolvedValue({
+        refImagePath: 'ref.png',
+        charPaths: [],
+        locPaths: [],
+        speakerImagePaths: { spk_1: 'spk1.png' },
+      })
+
+      vi.spyOn(api, 'fetchModelOptions').mockResolvedValue({} as any)
+      const submitSpy = vi.spyOn(api, 'submitGeneration').mockResolvedValue({ job_id: 'img-job-1' } as any)
+      const statusSpy = vi.spyOn(api, 'fetchJobStatus').mockResolvedValue({
+        status: 'completed',
+        output_files: ['clip1_retry.png'],
+      } as any)
+      const rerunSpy = vi.spyOn(api, 'rerunClipImage')
+      vi.spyOn(api, 'getFileUrl').mockReturnValue('http://localhost/files/clip1_retry.png')
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(new Blob(['pngdata'], { type: 'image/png' }), { status: 200 }),
+      )
+
+      const slice = createDirectorPlanningSlice(set, get, {} as any, mockDeps)
+      const promise = slice.directorRegenerateClipImage(1)
+      await vi.advanceTimersByTimeAsync(2500)
+      await promise
+
+      expect(rerunSpy).not.toHaveBeenCalled()
+      expect(submitSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prompt: 'second scene',
+          image_refs: ['spk1.png', 'ref.png'],
+          generation_mode: 'image',
+        }),
+      )
+      expect(statusSpy).toHaveBeenCalledWith('img-job-1')
+      expect(state.directorClipImages).toHaveLength(2)
+      expect(state.directorClipImages[1].filename).toBe('clip1_retry.png')
+      expect(state.directorImageGenProgress.status).toBe('done')
+      expect(state.directorImageGenProgress.failed_clip_index).toBeNull()
+      expect(state.directorError).toBeNull()
+      fetchSpy.mockRestore()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('surfaces failure message and keeps failed_clip_index when single-clip retry fails', async () => {
+    vi.useFakeTimers()
+    try {
+      state.directorClipPlans = [
+        { clip_index: 0, image_prompt: 'first scene', video_prompt: 'move 1' },
+        { clip_index: 1, image_prompt: 'second scene', video_prompt: 'move 2' },
+      ]
+      state.directorPlannedClips = [{ section_label: 'intro' }, { section_label: 'verse' }]
+      state.directorClipImages = []
+      state._uploadDirectorRefs = vi.fn().mockResolvedValue({
+        refImagePath: null,
+        charPaths: [],
+        locPaths: [],
+        speakerImagePaths: {},
+      })
+
+      vi.spyOn(api, 'fetchModelOptions').mockResolvedValue({} as any)
+      vi.spyOn(api, 'submitGeneration').mockResolvedValue({ job_id: 'img-job-fail' } as any)
+      vi.spyOn(api, 'fetchJobStatus').mockResolvedValue({
+        status: 'failed',
+        error: 'CUDA out of memory. Tried to allocate 290.00 MiB.',
+        output_files: [],
+      } as any)
+
+      const slice = createDirectorPlanningSlice(set, get, {} as any, mockDeps)
+      const promise = slice.directorRegenerateClipImage(1)
+      await vi.advanceTimersByTimeAsync(2500)
+      await promise
+
+      expect(state.directorError).toBe('CUDA out of memory. Tried to allocate 290.00 MiB.')
+      expect(state.directorImageGenProgress).toEqual(
+        expect.objectContaining({
+          status: 'error',
+          error_message: 'CUDA out of memory. Tried to allocate 290.00 MiB.',
+          failed_clip_index: 1,
+          failed_phase: 'image_gen',
+        }),
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

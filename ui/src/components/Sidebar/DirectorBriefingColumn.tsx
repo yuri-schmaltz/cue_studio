@@ -2870,9 +2870,8 @@ export function ImagePromptsReview({
 }) {
   const clipImages = useStore(s => s.directorClipImages)
   const imageGenProgress = useStore(s => s.directorImageGenProgress)
-  const pipelineId = useStore(s => s.pipelineId)
   const pipelineStatus = useStore(s => s.pipelineStatus)
-  const rerunClipImage = useStore(s => s.rerunClipImage)
+  const directorRegenerateClipImage = useStore(s => s.directorRegenerateClipImage)
   const clearDirectorError = useStore(s => s.clearDirectorError)
   const selectedClipIndex = useStore(s => s.directorSelectedClipIndex)
   const setSelectedClipIndex = useStore(s => s.setDirectorSelectedClipIndex)
@@ -2881,19 +2880,29 @@ export function ImagePromptsReview({
   // button. Without this, regenerating Clip 7 in a 24-clip plan looks
   // indistinguishable from regenerating the whole batch.
   const [regeneratingIndex, setRegeneratingIndex] = useState<number | null>(null)
-  // Re-run ONLY this clip via the Director pipeline endpoint. Used by
-  // the per-clip ↻ Regenerate button that appears when a single
-  // clip's image generation failed (e.g. transient CUDA OOM on one
-  // card while the other 12 succeeded).
+  // Re-run ONLY this clip via the client-side v2 start-image generator.
+  // Used by the per-clip ↻ Regenerate button that appears when a single
+  // clip's image generation failed (e.g. transient CUDA OOM on one card
+  // while the other 12 succeeded).
   const regenerateClip = async (clipIndex: number) => {
-    if (!pipelineId) return
     setRegeneratingIndex(clipIndex)
     clearDirectorError()
     try {
-      const plan = clipPlans[clipIndex]
-      await rerunClipImage(pipelineId, clipIndex, plan?.image_prompt)
+      await directorRegenerateClipImage(clipIndex)
     } catch (e) {
-      console.error('Per-clip regenerate failed:', e)
+      const msg = e instanceof Error ? e.message : 'Image generation failed for this clip'
+      useStore.setState(s => ({
+        directorError: msg,
+        directorImageGenProgress: {
+          current: clipIndex,
+          total: s.directorImageGenProgress?.total || clipPlans.length,
+          currentClipLabel: `Clip ${clipIndex + 1} — failed`,
+          status: 'error',
+          error_message: msg,
+          failed_clip_index: clipIndex,
+          failed_phase: 'image_gen',
+        },
+      }))
     } finally {
       setRegeneratingIndex(null)
     }

@@ -1851,6 +1851,7 @@ export interface AppState {
    *  when something was actually running. */
   cancelDirectorImageGen: () => boolean
   directorGenerateStartImages: () => Promise<void>
+  directorRegenerateClipImage: (clipIndex: number) => Promise<void>
   directorApplyToClips: () => void
   directorGenerate: () => void
   directorReset: () => void

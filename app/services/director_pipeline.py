@@ -1851,12 +1851,10 @@ def _update_clip_tag_locked(out_dir: str, pid: str, clip_index: int, tag: Option
     clips[clip_index]["tag"] = tag
 
     # Find and overwrite the file
-    target = f"{_PIPELINE_FILE_PREFIX}{pid}.json"
-    for search_dir in [out_dir] + [os.path.join(out_dir, d) for d in os.listdir(out_dir) if os.path.isdir(os.path.join(out_dir, d))]:
-        filepath = os.path.join(search_dir, target)
-        if os.path.isfile(filepath):
-            _write_pipeline_json_unlocked(filepath, state)
-            return True
+    filepath = _find_pipeline_file(out_dir, pid)
+    if filepath:
+        _write_pipeline_json_unlocked(filepath, state)
+        return True
     return False
 
 
@@ -5306,20 +5304,8 @@ def select_scene_take(out_dir, pid, clip_index, kind, filename):
 
 
 def _find_pipeline_state_file(pid: str, out_dir: str) -> Optional[str]:
-    """Locate a saved pipeline JSON by id under out_dir or a workspace subdir."""
-    fname = f"{_PIPELINE_FILE_PREFIX}{pid}.json"
-    candidates = [os.path.join(out_dir, fname)]
-    try:
-        for name in os.listdir(out_dir):
-            sub = os.path.join(out_dir, name)
-            if os.path.isdir(sub):
-                candidates.append(os.path.join(sub, fname))
-    except OSError:
-        pass
-    for path in candidates:
-        if os.path.isfile(path):
-            return path
-    return None
+    """Locate a saved pipeline JSON by id under out_dir or nested dirs."""
+    return _find_pipeline_file(out_dir, pid)
 
 
 def resume_pipeline(pid: str, out_dir: str) -> tuple[bool, str]:

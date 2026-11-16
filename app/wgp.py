@@ -9310,6 +9310,7 @@ def generate_video(
                         crash_type = tp 
                         break
                 state["prompt"] = ""
+                raw_cause = " ".join(s.split())[:240]
                 if crash_type == "VRAM":
                     if (
                         str(model_def.get("architecture") or "")
@@ -9333,8 +9334,12 @@ def generate_video(
                             "should therefore reduce the video resolution or its "
                             "number of frames."
                         )
+                    if raw_cause:
+                        new_error = f"{new_error} ({raw_cause})"
                 elif crash_type == "RAM":
                     new_error = "The generation of the video has encountered an error: it is likely that you have unsufficient RAM and / or Reserved RAM allocation should be reduced using 'perc_reserved_mem_max' or using a different Profile."
+                    if raw_cause:
+                        new_error = f"{new_error} ({raw_cause})"
                 else:
                     new_error =  gr.Error(f"The generation of the video has encountered an error, please check your terminal for more information. '{s}'")
                 tb = traceback.format_exc().split('\n')[:-1] 
