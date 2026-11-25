@@ -29,34 +29,14 @@ jobs:
         # (unterminated docstring, stray tokens) once shipped to main and
         # only surfaced as a CI failure, because nothing imported it.
         run: python -m compileall -q app/services app/routers app/launch.py scripts
-      - name: Install lightweight test dependencies
-        run: >-
-          python -m pip install
-          "starlette==0.52.1"
-          "fastapi==0.141.1"
-          "httpx==0.28.1"
-          "python-multipart==0.0.32"
-          "click==8.5.0"
-          "uvicorn==0.54.0"
-          "pydantic==2.11.10"
-          "psutil==7.2.2"
-          "PyYAML==6.0.3"
-          "numpy==2.2.6"
-          "opencv-python-headless==4.12.0.88"
-          "Pillow==11.3.0"
-          "requests==2.32.4"
-          "cryptography==49.0.0"
-          "ffmpeg-python==0.2.0"
-          "imageio==2.37.2"
-          "av==16.1.0"
-          "decord==0.6.0"
-          "iopath==0.1.10"
-          "onnxruntime==1.22.0"
-          "pycocotools==2.0.11"
-          "rembg==2.0.65"
-          "scipy==1.15.3"
-          "timm==1.0.24"
-          "ftfy==6.3.1"
+      # Single source of truth for the CI dependency surface. The three
+      # jobs used to carry three hand-copied lists that drifted apart —
+      # the guard job never installed `gradio` (breaking collection of
+      # tests/test_yue_music_model.py) and no job installed `soundfile`
+      # (breaking `import launch` in the smoke-import job). Installing
+      # from one file makes that class of drift impossible.
+      - name: Install CI dependencies
+        run: python -m pip install -r app/requirements-ci.txt
       - name: Install CPU PyTorch test dependency
         run: >-
           python -m pip install
@@ -64,18 +44,6 @@ jobs:
           "torchvision==0.22.1"
           "torchaudio==2.7.1"
           --index-url https://download.pytorch.org/whl/cpu
-      - name: Install pinned core model test dependencies
-        run: >-
-          python -m pip install
-          "mmgp==3.7.12"
-          "diffusers==0.36.0"
-          "transformers==4.57.1"
-          "tokenizers==0.22.1"
-          "accelerate==1.12.0"
-          "einops==0.8.2"
-          "safetensors==0.8.0"
-          "triton==3.3.1"
-          "pytest==9.1.1"
       - name: Python unit tests
         # pytest is the canonical runner: the conftest.py hooks
         # sys.path before collection, and pyproject.toml's
@@ -104,40 +72,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
-      - name: Install lightweight test dependencies
-        # Mirrors the lightweight deps the guard job installs — smoke-import
-        # only needs pytest itself plus the modules under test to be importable.
-        # We deliberately reuse the same dependency surface as guard so a
-        # smoke failure here is independent of an install failure in guard.
-        run: >-
-          python -m pip install
-          "starlette==0.52.1"
-          "fastapi==0.141.1"
-          "httpx==0.28.1"
-          "python-multipart==0.0.32"
-          "click==8.5.0"
-          "uvicorn==0.54.0"
-          "pydantic==2.11.10"
-          "psutil==7.2.2"
-          "PyYAML==6.0.3"
-          "numpy==2.2.6"
-          "opencv-python-headless==4.12.0.88"
-          "Pillow==11.3.0"
-          "requests==2.32.4"
-          "gradio==5.29.0"
-          "cryptography==49.0.0"
-          "ffmpeg-python==0.2.0"
-          "imageio==2.37.2"
-          "av==16.1.0"
-          "decord==0.6.0"
-          "iopath==0.1.10"
-          "onnxruntime==1.22.0"
-          "pycocotools==2.0.11"
-          "rembg==2.0.65"
-          "scipy==1.15.3"
-          "timm==1.0.24"
-          "ftfy==6.3.1"
-          "pytest==9.1.1"
+      - name: Install CI dependencies
+        # Same canonical file the guard job installs, so a smoke failure
+        # here is independent of an install failure in guard (the two jobs
+        # still run on separate runners) while the dependency surface
+        # itself can no longer drift between them.
+        run: python -m pip install -r app/requirements-ci.txt
       - name: Install CPU PyTorch test dependency
         run: >-
           python -m pip install
@@ -145,17 +85,6 @@ jobs:
           "torchvision==0.22.1"
           "torchaudio==2.7.1"
           --index-url https://download.pytorch.org/whl/cpu
-      - name: Install pinned core model test dependencies
-        run: >-
-          python -m pip install
-          "mmgp==3.7.12"
-          "diffusers==0.36.0"
-          "transformers==4.57.1"
-          "tokenizers==0.22.1"
-          "accelerate==1.12.0"
-          "einops==0.8.2"
-          "safetensors==0.8.0"
-          "triton==3.3.1"
       - name: Run smoke-import
         run: python -m pytest tests/test_smoke_imports.py -m smoke -v
 
@@ -211,33 +140,7 @@ jobs:
       - name: Install backend + Playwright dependencies
         run: >-
           python -m pip install
-          "starlette==0.52.1"
-          "fastapi==0.141.1"
-          "httpx==0.28.1"
-          "python-multipart==0.0.32"
-          "click==8.5.0"
-          "uvicorn==0.54.0"
-          "pydantic==2.11.10"
-          "psutil==7.2.2"
-          "PyYAML==6.0.3"
-          "numpy==2.2.6"
-          "opencv-python-headless==4.12.0.88"
-          "Pillow==11.3.0"
-          "requests==2.32.4"
-          "gradio==5.29.0"
-          "cryptography==49.0.0"
-          "ffmpeg-python==0.2.0"
-          "imageio==2.37.2"
-          "av==16.1.0"
-          "decord==0.6.0"
-          "iopath==0.1.10"
-          "onnxruntime==1.22.0"
-          "pycocotools==2.0.11"
-          "rembg==2.0.65"
-          "scipy==1.15.3"
-          "timm==1.0.24"
-          "ftfy==6.3.1"
-          "pytest==9.1.1"
+          -r app/requirements-ci.txt
           "playwright==1.64.1"
       - name: Install CPU PyTorch and core model test dependencies
         run: >-
@@ -246,15 +149,6 @@ jobs:
           "torchvision==0.22.1"
           "torchaudio==2.7.1"
           --index-url https://download.pytorch.org/whl/cpu
-          && python -m pip install
-          "mmgp==3.7.12"
-          "diffusers==0.36.0"
-          "transformers==4.57.1"
-          "tokenizers==0.22.1"
-          "accelerate==1.12.0"
-          "einops==0.8.2"
-          "safetensors==0.8.0"
-          "triton==3.3.1"
       - name: Install Chromium for Playwright
         run: python -m playwright install --with-deps chromium
       - name: Run Wizard E2E browser smoke

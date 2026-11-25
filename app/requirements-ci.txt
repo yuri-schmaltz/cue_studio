@@ -1,0 +1,102 @@
+# Canonical CI dependency set for Cue Studio.
+#
+# Why this file exists
+# --------------------
+# The three CI jobs (guard + unit tests, smoke-import, Wizard browser)
+# used to carry three hand-copied `pip install` lists. They drifted apart:
+# the guard job never installed `gradio` (so `tests/test_yue_music_model.py`
+# failed at collection with "No module named 'gradio'"), and no job
+# installed `soundfile` (so the smoke-import job failed to `import launch`).
+# Both failures are dependency drift, not product bugs — the code under
+# test was correct and passed locally.
+#
+# This file is the single source of truth for the CI dependency surface.
+# Every CI job installs from it, so a job can no longer silently miss a
+# package that another job happens to have.
+#
+# Scope
+# -----
+# These are the packages needed to (a) collect and run the Python test
+# suite and (b) import every runtime entry point in a fresh subprocess.
+# They are deliberately NOT the full runtime stack: `app/requirements.txt`
+# pins the shipping engine (CUDA onnxruntime, rembg[gpu], torchcodec,
+# audio-separator, ...), none of which is needed to import the modules and
+# is not installable on a CPU-only CI runner.
+#
+# `tests/test_ci_requirements_contract.py` enforces the invariants that
+# keep this file honest — see the comments there.
+
+# --- Web / API surface ---------------------------------------------------
+starlette==0.52.1
+fastapi==0.141.1
+httpx==0.28.1
+python-multipart==0.0.32
+click==8.5.0
+uvicorn==0.54.0
+pydantic==2.11.10
+psutil==7.2.2
+PyYAML==6.0.3
+requests==2.32.4
+cryptography==49.0.0
+
+# --- Media / imaging -----------------------------------------------------
+numpy==2.2.6
+opencv-python-headless==4.12.0.88
+Pillow==11.3.0
+ffmpeg-python==0.2.0
+imageio==2.37.2
+av==16.1.0
+decord==0.6.0
+iopath==0.1.10
+onnxruntime==1.22.0
+pycocotools==2.0.11
+rembg==2.0.65
+scipy==1.15.3
+timm==1.0.24
+ftfy==6.3.1
+matplotlib==3.10.8
+soundfile==0.13.1
+librosa==0.11.0
+moviepy==1.0.3
+
+# --- Model runtime import chain ------------------------------------------
+# `app/launch.py` -> `app/wgp.py` -> `app/models/**` import these at module
+# scope. The smoke-import job asserts every entry point imports cleanly in
+# a fresh subprocess, so anything reachable from `import launch` belongs
+# here.
+easydict==1.13
+omegaconf==2.3.0
+hydra-core==1.3.2
+argbind==0.3.9
+loguru==0.8.0
+json_repair==0.59.5
+munch==4.0.0
+gitpython==3.1.45
+peft==0.17.0
+torchdiffeq==0.2.5
+tensordict==0.11.0
+gradio==5.29.0
+
+# Pinned core model stack. `mmgp==3.7.12` is not optional: older MMGP
+# releases produce corrupted/noise video whenever an active LoRA is
+# present (see the note in app/requirements.txt).
+mmgp==3.7.12
+diffusers==0.36.0
+transformers==4.57.1
+tokenizers==0.22.1
+accelerate==1.12.0
+einops==0.8.2
+safetensors==0.8.0
+triton==3.3.1
+
+# GitHub-release wheels. These two have no sdist that builds cleanly, so
+# they are published as prebuilt wheels and referenced directly.
+chumpy @ https://github.com/deepbeepmeep/chumpy/releases/download/v0.71/chumpy-0.71-py3-none-any.whl
+smplfitter @ https://github.com/deepbeepmeep/smplfitter/releases/download/v0.2.10/smplfitter-0.2.10-py3-none-any.whl
+
+# --- Test runner ---------------------------------------------------------
+pytest==9.1.1
+# The MCP/production/editor suites use `@pytest.mark.asyncio`. Without this
+# plugin pytest 9 refuses to run them ("async def functions are not natively
+# supported") and the whole job goes red.
+pytest-asyncio==1.5.0
