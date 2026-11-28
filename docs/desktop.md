@@ -114,8 +114,14 @@ os testes Rust de encerramento e coleta do processo pelo supervisor.
 
 O workflow `.github/workflows/desktop.yml` prepara Ubuntu 24.04, executa gates,
 gera os pacotes, instala o `.deb`, testa o runtime CPU e a abertura do AppImage,
-e guarda os artefatos. A execução remota depende de push; testes locais não
-equivalem a um resultado do GitHub Actions.
+e guarda os artefatos. Pushes e PRs verificam a migração com uma instalação
+sintética. Na homologação de um release, o disparo manual aceita
+`previous_desktop_run_id` de uma execução bem-sucedida em `main` ou `dev`
+com os artefatos `cue-studio-linux` e `desktop-smoke-diagnostics` disponíveis.
+O job confere o commit e o SHA-256 do `.deb` anterior, usa o worker desse
+pacote para testar a atualização pelos dois formatos e verifica o retorno ao
+binário Debian anterior em um perfil isolado. Os diagnósticos registram a
+execução, o commit, o hash do pacote anterior e os recibos de preservação.
 
 Para regenerar locks: `python scripts/build_decord_wheel.py`, depois
 `app/env/bin/python scripts/refresh_runtime_locks.py --uv CAMINHO_DO_UV`.

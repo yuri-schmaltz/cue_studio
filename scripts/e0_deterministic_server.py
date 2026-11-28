@@ -330,7 +330,23 @@ def _install_deterministic_generators(
                         )
                     output_files.append(fname)
                     clip_outputs[idx] = fname
-                record_job_outputs(job, output_files, clip_output_files=clip_outputs)
+                join_output = None
+                if not inject_invalid:
+                    source_audio = params.get("multi_clip_concat_audio") or params.get("audio_guide")
+                    join_output = f"{stamp}_seed{seed}_{job_id}_multiclip.mp4"
+                    launch_mod.wgp.concatenate_multi_clip_videos(
+                        [out_dir / name for name in output_files],
+                        out_dir / join_output,
+                        source_audio,
+                        audio_start_sec=params.get("multi_clip_audio_start_sec", 0),
+                        expected_fps=fps,
+                        clip_frame_targets=params.get("_director_master_clip_frames"),
+                        raise_on_error=True,
+                    )
+                    output_files.append(join_output)
+                record_job_outputs(
+                    job, output_files, clip_output_files=clip_outputs, join_output_file=join_output,
+                )
                 finish_job(
                     job,
                     "completed",

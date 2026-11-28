@@ -69,22 +69,25 @@ def _start_backend(
     )
     proc._e0_log_fh = log_fh  # type: ignore[attr-defined]
     deadline = time.monotonic() + 90.0
-    while time.monotonic() < deadline:
-        if proc.poll() is not None:
-            log_fh.flush()
-            tail = log_path.read_text(encoding="utf-8")[-3000:]
-            raise RuntimeError(f"Deterministic backend exited early ({proc.returncode}):\n{tail}")
-        if ready_file.exists():
-            info = json.loads(ready_file.read_text(encoding="utf-8"))
-            port = int(info["port"])
-            try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{port}/health/version", timeout=5) as resp:
-                    if resp.status == 200:
-                        return proc, port
-            except (urllib.error.URLError, OSError):
-                pass
-        time.sleep(0.25)
-    raise TimeoutError("Deterministic backend did not become ready within 90s")
+    try:
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                raise RuntimeError(f"Deterministic backend exited early ({proc.returncode})")
+            if ready_file.exists():
+                info = json.loads(ready_file.read_text(encoding="utf-8"))
+                port = int(info["port"])
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/health/version", timeout=5) as resp:
+                        if resp.status == 200:
+                            return proc, port
+                except (urllib.error.URLError, OSError):
+                    pass
+            time.sleep(0.25)
+        raise TimeoutError("Deterministic backend did not become ready within 90s")
+    except Exception as exc:
+        _stop_backend(proc)
+        tail = log_path.read_text(encoding="utf-8")[-3000:]
+        raise RuntimeError(f"{exc}\n{tail}") from exc
 
 
 def _stop_backend(proc: subprocess.Popen | None) -> None:
@@ -104,14 +107,14 @@ def _stop_backend(proc: subprocess.Popen | None) -> None:
             log_fh.close()
 
 
-def _ffprobe_stream_summary(path: Path) -> dict:
+def _ffprobe_review_export(path: Path) -> dict:
     out = subprocess.check_output(
         [
             "ffprobe",
             "-v",
             "error",
             "-show_entries",
-            "format=duration:stream=codec_type,duration,nb_frames,width,height",
+            "format=duration:stream=codec_type,codec_name,duration,nb_frames,width,height",
             "-of",
             "json",
             str(path),
@@ -120,13 +123,29 @@ def _ffprobe_stream_summary(path: Path) -> dict:
     )
     data = json.loads(out)
     v_stream = next(s for s in data["streams"] if s.get("codec_type") == "video")
-    return {
+    a_stream = next(s for s in data["streams"] if s.get("codec_type") == "audio")
+    probe = {
         "container_seconds": float(data["format"]["duration"]),
         "video_seconds": float(v_stream["duration"]),
         "video_frames": int(v_stream.get("nb_frames") or 0),
         "width": int(v_stream["width"]),
         "height": int(v_stream["height"]),
+        "audio_seconds": float(a_stream["duration"]),
+        "video_codec": v_stream["codec_name"],
+        "audio_codec": a_stream["codec_name"],
     }
+    assert probe["video_frames"] > 0 and probe["video_seconds"] > 0.5, probe
+    assert (probe["width"], probe["height"]) == (854, 480), probe
+    assert (probe["video_codec"], probe["audio_codec"]) == ("h264", "aac"), probe
+    assert abs(probe["video_seconds"] - probe["audio_seconds"]) <= 0.2, probe
+    return probe
+
+
+def _select_software_review_export(page) -> None:
+    dialog = page.get_by_role("dialog", name="Export Editor project")
+    dialog.get_by_role("button", name="480p Fast review copy").click()
+    dialog.get_by_role("button", name="Draft Fastest").click()
+    dialog.locator("select").filter(has=page.locator("option[value='software']")).select_option("software")
 
 
 def _dismiss_startup_overlays(page) -> None:
@@ -304,9 +323,18 @@ def run_wizard_e2e_journey(work_dir: Path, artifacts_dir: Path) -> dict:
 
                     # Export from Editor using real FFmpeg
                     t_export_start = time.monotonic()
-                    page2.get_by_role("button", name="Export").first.click()
+                    export_settings = page2.get_by_role("button", name="Export").first
+                    export_settings.focus()
+                    export_settings.press("Enter")
                     export_btn = page2.get_by_role("button", name="Export video")
                     expect(export_btn).to_be_visible(timeout=15000)
+                    export_dialog = page2.get_by_role("dialog", name="Export Editor project")
+                    expect(export_dialog.get_by_role("textbox", name="File name")).to_be_focused()
+                    page2.keyboard.press("Escape")
+                    expect(export_dialog).to_have_count(0)
+                    expect(export_settings).to_be_focused()
+                    export_settings.press("Enter")
+                    _select_software_review_export(page2)
                     with page2.expect_response(
                         lambda r: "/export" in r.url and r.request.method == "POST" and r.status == 200,
                         timeout=15000,
@@ -338,8 +366,7 @@ def run_wizard_e2e_journey(work_dir: Path, artifacts_dir: Path) -> dict:
                         (data_dir / "outputs").rglob(exported_name)
                     )
                     assert exported_matches, f"Exported file {exported_name} not found under {data_dir}"
-                    probe = _ffprobe_stream_summary(exported_matches[0])
-                    assert probe["video_frames"] > 0 and probe["video_seconds"] > 0.5
+                    probe = _ffprobe_review_export(exported_matches[0])
                     checkpoints["editor_exported_valid_mp4"] = True
                     page2.screenshot(path=str(artifacts_dir / "wizard-e2e-success.png"))
                 except BaseException:
@@ -542,6 +569,8 @@ def test_wizard_oom_recovery_invalid_media_and_selective_repair(tmp_path: Path):
                 clip1_before = clips[1]["video_filename"]
                 clip2_before = clips[2]["video_filename"]
                 assert clip0_before and clip1_before and clip2_before
+                assert pstate["output_files"][-1].endswith("_multiclip.mp4")
+                assert pstate["master_validation"]["passed"] is True
 
                 # Verify F4 .validation.json receipts exist and passed for all 3 clips
                 project_outputs = list((data_dir / "projects").rglob("*.mp4"))
@@ -613,6 +642,7 @@ def test_wizard_oom_recovery_invalid_media_and_selective_repair(tmp_path: Path):
                 page.get_by_role("button", name="Export").first.click()
                 export_btn = page.get_by_role("button", name="Export video")
                 expect(export_btn).to_be_visible(timeout=15000)
+                _select_software_review_export(page)
                 with page.expect_response(
                     lambda r: "/export" in r.url and r.request.method == "POST" and r.status == 200,
                     timeout=15000,
@@ -637,8 +667,7 @@ def test_wizard_oom_recovery_invalid_media_and_selective_repair(tmp_path: Path):
                     (data_dir / "outputs").rglob(exported_name)
                 )
                 assert exported_matches
-                probe = _ffprobe_stream_summary(exported_matches[0])
-                assert probe["video_frames"] > 0 and probe["video_seconds"] > 0.5
+                _ffprobe_review_export(exported_matches[0])
                 page.screenshot(path=str(artifacts_dir / "wizard-e3-recovery-success.png"))
             except BaseException:
                 try:

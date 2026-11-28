@@ -447,11 +447,12 @@ def build_e0_receipt(
     mode: str,
     scenarios: Mapping[str, Any],
     checkpoints: Mapping[str, bool] | None = None,
+    stage: str = "E0",
 ) -> dict[str, Any]:
     """Assemble the canonical E0 baseline JSON receipt."""
     return {
         "schema_version": 1,
-        "stage": "E0",
+        "stage": stage,
         "mode": mode,
         "generated_at_utc": _run_cmd_quiet(["date", "-u", "+%Y-%m-%dT%H:%M:%SZ"]) or "",
         "environment": collect_environment_metadata(repo_root),

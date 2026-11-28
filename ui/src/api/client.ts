@@ -692,6 +692,7 @@ export function workspaceCoverUrl(name: string, coverImage: string): string {
 // --- Director Drafts (in-progress unsubmitted planning) ---
 
 export interface DirectorDraft {
+  briefingHistory?: import('../stores/directorBriefingHistory').DirectorBriefingHistory
   wizardStep?: number
   directorAspectRatio?: import('../types').AspectRatio
   directorResolution?: import('../types').ResolutionPreset
@@ -737,7 +738,7 @@ export interface DirectorDraft {
 
 export async function fetchDirectorDraft(name: string): Promise<DirectorDraft | null> {
   const res = await fetch(`${BASE}/api/v1/workspaces/${encodeURIComponent(name)}/director-draft`, { cache: 'no-store' })
-  if (!res.ok) return null
+  if (!res.ok) throw new Error('Could not load the Director draft')
   const body = await res.json()
   return (body?.draft ?? null) as DirectorDraft | null
 }

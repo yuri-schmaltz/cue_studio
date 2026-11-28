@@ -35,7 +35,7 @@ describe('Wizard', () => {
     useStore.setState({ directorAudioPath: '/audio.wav', directorAnalysis: { duration: 30 } as never })
     render(<WizardPage />)
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    expect(screen.getByRole('heading', { name: '2. Story' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '2. Story' })).toHaveFocus()
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
   })
   it('starts only on explicit request and keeps automatic approvals disabled', async () => {

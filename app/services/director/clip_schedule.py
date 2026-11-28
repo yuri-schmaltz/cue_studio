@@ -23,6 +23,7 @@ The two rules that decide a shot's length therefore live here, once:
 
 from __future__ import annotations
 
+from math import ceil, isfinite
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
 # Director's generic fallback for a shot with no measurable length.
@@ -147,9 +148,42 @@ def quantize_clip_frame_schedule(
     return carried
 
 
+def anchored_clip_frame_schedule(
+    planned_clips: Sequence[Mapping[str, Any]], fps: float,
+) -> list[int]:
+    """Convert contiguous source-audio boundaries to frame counts in the master."""
+    if not planned_clips or not isfinite(fps) or fps <= 0:
+        raise ValueError("Scene timing requires a non-empty timeline and valid frame rate.")
+    frames = []
+    previous_end = None
+    for index, clip in enumerate(planned_clips, start=1):
+        try:
+            start, end = float(clip["start"]), float(clip["end"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"Scene timing requires start and end for clip {index}.") from exc
+        if not (isfinite(start) and isfinite(end) and 0 <= start < end):
+            raise ValueError(f"Invalid scene timing for clip {index}.")
+        if previous_end is not None and abs(start - previous_end) > 1e-6:
+            raise ValueError(f"Scene timing has a gap or overlap at clip {index}.")
+        length = round(end * fps) - round(start * fps)
+        if length <= 0:
+            raise ValueError(f"Scene timing requires at least one frame for clip {index}.")
+        frames.append(length)
+        previous_end = end
+    return frames
+
+
+def covering_clip_frame_schedule(target_frames: Sequence[int], min_frames: int, latent_size: int) -> list[int]:
+    """Render enough native frames to trim at each exact editorial cut."""
+    latent_size = max(1, latent_size)
+    return [ceil((max(frames, min_frames) - 1) / latent_size) * latent_size + 1 for frames in target_frames]
+
+
 __all__ = [
     "DEFAULT_FALLBACK_SECONDS",
+    "anchored_clip_frame_schedule",
     "clip_duration_seconds",
+    "covering_clip_frame_schedule",
     "quantize_clip_frame_schedule",
     "standard_clip_frame_count",
     "standard_clip_frame_schedule",

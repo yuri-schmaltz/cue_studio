@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 
 import { QueuePage } from './QueuePage'
 import { useStore } from '../../stores/useStore'
@@ -195,7 +195,8 @@ describe('QueuePage (A14)', () => {
     expect(screen.queryByTestId('queue-recovery-review-pj-failed')).toBeNull()
 
     fireEvent.click(screen.getByTestId('queue-recovery-resume-pj-failed'))
-    expect(await screen.findByRole('status')).toHaveTextContent('Resumed')
+    const failedRow = within(screen.getByTestId('queue-recovery-pj-failed'))
+    expect(await failedRow.findByRole('status')).toHaveTextContent('Resumed')
     expect(fetchCalls.some(call => (
       call.url.includes('/api/v1/queue/pj-failed/resume') && call.method === 'POST'
     ))).toBe(true)

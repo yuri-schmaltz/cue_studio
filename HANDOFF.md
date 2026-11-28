@@ -1,3 +1,9 @@
+## Estabilização em 25/11/2026
+
+O plano ativo, com a ordem de aceite e os vínculos entre evidências, está em [diagnóstico e plano](_reversa_forward/diagnostico-e-plano-2026-11-25.md). Os resultados desta rodada estão em [estado atual](docs/CURRENT_STATE.md#estabilização-local-em-25112026).
+
+Os pacotes de `b74b705` passaram na instalação local, atualização e reversão. O teste do musical integral continua na RTX 3060, com conferência de cortes e E3 enfileirados para esse candidato. A CI remota e os ensaios em hardware E1, E2 e E4 seguem pendentes. A CLI foi adiada por decisão do usuário.
+
 ## Atualização E1–E3 (otimização de produção completa), 16/11
 
 - Concluídas as etapas **E1**, **E2** e **E3** de [docs/PLANO_OTIMIZACAO_PRODUCAO.md](docs/PLANO_OTIMIZACAO_PRODUCAO.md):

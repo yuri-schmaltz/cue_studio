@@ -121,3 +121,42 @@ def test_video_submission_preserves_three_second_plan(monkeypatch, tmp_path):
     }, [{'video_prompt': 'Cube turns'}], [{'duration_sec': 73 / 24}], [], out_dir=str(tmp_path))
     assert submit.call_args.args[0]['per_clip_frames'] == [73]
     assert submit.call_args.args[0]['video_length'] == 73
+
+
+def test_locked_music_submission_and_preflight_share_the_native_schedule(monkeypatch, tmp_path):
+    from services import director_pipeline as pipeline
+    from services.director.preflight import build_preflight_report
+
+    model = {'fps': 25, 'frames_minimum': 17, 'frames_steps': 8, 'director_video_strategy': 'rolling_window'}
+    monkeypatch.setattr(pipeline, '_wgp', SimpleNamespace(
+        get_model_def=lambda _: model,
+        get_model_min_frames_and_step=lambda _: (17, 8, 8),
+        save_path=str(tmp_path),
+    ))
+    monkeypatch.setattr(pipeline, '_validate_director_models', lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, '_director_video_execution_profile', lambda *a, **k: {})
+    submit = Mock(return_value=['joined_multiclip.mp4'])
+    monkeypatch.setattr(pipeline, '_submit_and_wait', submit)
+    timeline = [{'start': 124, 'end': 127}, {'start': 127, 'end': 130}]
+    report = build_preflight_report(
+        planned_clips=timeline, fps=25, frames_minimum=17, latent_size=8,
+        lock_scene_timing=True, model_def=model,
+    )
+
+    pipeline._run_video_generation('music-timing', {
+        'video_model': 'ltx2', 'seamless': False, 'auto_mode': True,
+        'pipeline_type': 'music_video', 'shot_image_guidance': 'prompt_only',
+        'audio_path': str(tmp_path / 'guide.wav'), 'lock_scene_timing': True,
+    }, [{'video_prompt': 'Performer moves'}, {'video_prompt': 'Performer turns'}],
+        timeline, [], out_dir=str(tmp_path))
+
+    generation = submit.call_args.args[0]
+    assert generation['per_clip_frames'] == [81, 81] == [clip['frames'] for clip in report['per_clip']]
+    assert generation['_director_master_clip_frames'] == [75, 75]
+    assert report['master_frames'] == 150
+    assert generation['audio_frame_offset'] == 3100
+    assert [(clip['start'], clip['end']) for clip in timeline] == [(124, 127), (127, 130)]
+
+    timeline[1]['start'] = 127.04
+    with pytest.raises(ValueError, match='gap or overlap'):
+        build_preflight_report(planned_clips=timeline, lock_scene_timing=True, model_def=model)

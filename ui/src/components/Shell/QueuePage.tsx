@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -17,7 +17,7 @@ import {
 import { useStore } from '../../stores/useStore'
 import { isAbortError } from '../../projects/projectsSlice'
 import { formatAge, formatEtaDuration } from '../../lib/format'
-import type { GenerationJob } from '../../types'
+import type { DirectorQueueEntry, GenerationJob } from '../../types'
 import { PROMPT_ENHANCEMENT_ACTIVITY } from '../../lib/promptEnhancementActivity'
 import { queueApi } from '../../api/queue'
 import { AppDialog } from '../shared/AppDialog'
@@ -94,6 +94,7 @@ export function QueuePage() {
   const [persistedError, setPersistedError] = useState<string | null>(null)
   const [resumingId, setResumingId] = useState<string | null>(null)
   const [resumeFeedback, setResumeFeedback] = useState<{ id: string; ok: boolean; message: string } | null>(null)
+  const [queueMove, setQueueMove] = useState<{ button: HTMLButtonElement | null; message: string } | null>(null)
 
   const visiblePersisted = useMemo(() => {
     const rows: Array<{ job: PersistedQueueJob; state: QueueState }> = []
@@ -144,6 +145,28 @@ export function QueuePage() {
     const timer = window.setInterval(() => void loadDirectorQueue(), 2500)
     return () => window.clearInterval(timer)
   }, [directorQueue?.running, directorQueue?.entries, loadDirectorQueue])
+
+  useLayoutEffect(() => {
+    if (!queueMove) return
+    const { button } = queueMove
+    // DOM reordering can blur the moved control. Leave any new focus alone.
+    if (button?.isConnected && document.activeElement === document.body) button.focus()
+  }, [queueMove])
+
+  const moveQueueEntry = async (
+    entry: DirectorQueueEntry, index: number, direction: -1 | 1, control: HTMLButtonElement,
+  ) => {
+    const button = document.activeElement === control ? control : null
+    const updated = await moveDirectorQueueEntry(entry.id, direction)
+    const position = updated?.entries.findIndex(item => item.id === entry.id) ?? -1
+    const title = entry.scene_description || 'Director project'
+    if (!updated || position < 0) {
+      setQueueMove({ button, message: `Could not move ${title}.` })
+      return
+    }
+    const change = position === index ? 'stayed at' : 'moved to'
+    setQueueMove({ button, message: `${title} ${change} position ${position + 1} of ${updated.entries.length}.` })
+  }
 
   // A14/A19: load the persisted post-restart queue once per mount;
   // refreshed again after every resume attempt below.
@@ -255,7 +278,7 @@ export function QueuePage() {
               </button>
             )}
           </div>
-          <span className="queue-section-meta" aria-label={`${queueItemCount} ${queueItemCount === 1 ? 'item' : 'items'}`}>
+          <span className="queue-section-meta" aria-live="polite">
             {queueItemCount} {queueItemCount === 1 ? 'item' : 'items'}
           </span>
         </div>
@@ -429,6 +452,9 @@ export function QueuePage() {
                 </button>
               )}
             </div>
+            <span className="sr-only" role="status" aria-label="Queue reordering">
+              {queueMove?.message}
+            </span>
             <div className="queue-list">
               {directorEntries.map((entry, index) => {
                 // A14: status label from the single QUEUE_LABELS table;
@@ -437,6 +463,8 @@ export function QueuePage() {
                 // always-available open behavior for editing entries.
                 const entryState = queueStateFor(entry.status)
                 const canReview = entryState !== null && queueAllows(entryState, 'review')
+                const moveUpDisabled = index === 0 || directorQueueLoading
+                const moveDownDisabled = index === directorEntries.length - 1 || directorQueueLoading
                 return (
                 <div key={entry.id} className="queue-card is-row">
                   {entry.status === 'running'
@@ -489,9 +517,11 @@ export function QueuePage() {
                       <span className="queue-item-reorder">
                         <button
                           type="button"
-                          onClick={() => void moveDirectorQueueEntry(entry.id, -1)}
-                          disabled={index === 0 || directorQueueLoading}
-                          className="shell-icon-button"
+                          onClick={event => {
+                            if (!moveUpDisabled) void moveQueueEntry(entry, index, -1, event.currentTarget)
+                          }}
+                          aria-disabled={moveUpDisabled}
+                          className="shell-icon-button aria-disabled:opacity-40"
                           title="Move up"
                           aria-label="Move up"
                         >
@@ -499,9 +529,11 @@ export function QueuePage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => void moveDirectorQueueEntry(entry.id, 1)}
-                          disabled={index === directorEntries.length - 1 || directorQueueLoading}
-                          className="shell-icon-button"
+                          onClick={event => {
+                            if (!moveDownDisabled) void moveQueueEntry(entry, index, 1, event.currentTarget)
+                          }}
+                          aria-disabled={moveDownDisabled}
+                          className="shell-icon-button aria-disabled:opacity-40"
                           title="Move down"
                           aria-label="Move down"
                         >

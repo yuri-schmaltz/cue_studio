@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ EXPECTED = json.loads((FIXTURE_DIR / "expected.json").read_text())
 def test_f0_render_master_criteria():
     """O gerador F0 deve produzir um master válido passando todos os critérios."""
     result = subprocess.run(
-        ["python", str(GENERATOR)],
+        [sys.executable, str(GENERATOR)],
         capture_output=True,
         text=True,
         timeout=120,

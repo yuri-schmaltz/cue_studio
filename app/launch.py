@@ -34,34 +34,11 @@ from pathlib import Path, PureWindowsPath
 from typing import Optional
 from urllib.parse import quote
 
-# --- Bootstrap: CWD must be app/ and sys.argv must be patched before importing wgp ---
+# WanGP consumes process arguments during its import.
+from services.runtime_launch import prepare_wgp_process
+
 _app_dir = os.path.dirname(os.path.abspath(__file__))
-os.chdir(_app_dir)
-
-# Preserve original argv, patch for wgp's argparse
-_original_argv = sys.argv[:]
-_launch_args = sys.argv[1:]  # Save our own args
-
-# A31 — offline-strict: registrar a flag ANTES de qualquer import que possa
-# baixar modelo ou tocar em `requests`. O egress real é bloqueado pelos
-# guards de services.safe_download/services.web_push consultando
-# services.offline_strict; aqui só garantimos que a variável de ambiente
-# já reflita a CLI quando esses guards rodarem pela primeira vez.
-if "--offline-strict" in _launch_args:
-    os.environ.setdefault("CUE_OFFLINE_STRICT", "1")
-    print(
-        "[Cue Studio] Modo OFFLINE-STRICT ativo: egress remoto bloqueado "
-        "(loopback permitido)."
-    )
-
-# Build argv for wgp: keep flags it understands, always include --multiple-images
-_wgp_argv = ["wgp.py", "--multiple-images"]
-# Explicit config isolation for validation instances and subprocess tests.
-if os.environ.get("CUE_CONFIG_DIR"):
-    _wgp_argv.extend(["--config", os.environ["CUE_CONFIG_DIR"]])
-if "--compile" in _launch_args:
-    _wgp_argv.append("--compile")
-sys.argv = _wgp_argv
+_original_argv = prepare_wgp_process(_app_dir)
 
 # Install download stall-detection BEFORE wgp imports anything that
 # would download model files. The patch sets a default read timeout
@@ -498,10 +475,9 @@ if _services.get("auto_performance") and not _services.get("auto_performance_app
 sys.argv = _original_argv
 
 # --- FastAPI setup ---
-from fastapi import FastAPI, UploadFile, File, HTTPException, Request
+from fastapi import UploadFile, File, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 from services.access_log_filter import install_quiet_access_filter
 
@@ -509,63 +485,10 @@ from services.access_log_filter import install_quiet_access_filter
 # filters. Install early, then idempotently confirm it again before startup.
 install_quiet_access_filter()
 
-# Read the Cue Studio release version from VERSION at the repo root (one level
-# above app/). Falls back to "0.0.0+unknown" if the file is missing so the
-# /health/version endpoint is always reachable even on broken checkouts.
-_CUE_STUDIO_VERSION_FILE = Path(__file__).resolve().parent.parent / "VERSION"
+from routers.server import create_api, load_release_version
 
-
-def _load_cue_studio_version() -> str:
-    try:
-        return _CUE_STUDIO_VERSION_FILE.read_text(encoding="utf-8").strip() or "0.0.0+unknown"
-    except OSError:
-        return "0.0.0+unknown"
-
-
-CUE_STUDIO_VERSION = _load_cue_studio_version()
-
-api = app = FastAPI(title="Cue Studio API", version=CUE_STUDIO_VERSION)
-
-
-@app.exception_handler(Exception)
-async def generic_exception_handler(request: Request, exc: Exception):
-    """Global exception handler that never exposes stack traces to the client.
-
-    Catches ANY unhandled exception and returns a generic HTML response without
-    leaking internal implementation details, model paths, or error messages that
-    could be used for probing vulnerabilities. The full traceback is logged
-    internally for debugging but never sent over HTTP.
-    """
-    # Always return 500 — we don't distinguish client vs server errors here
-    body = (
-        "<!DOCTYPE html><html>"
-        "<head><meta charset='utf-8'><title>Error</title></head>"
-        f"<body style='font-family:system-ui,sans-serif;margin:40px;text-align:center'>"
-        f"<h1>Something went wrong.</h1>"
-        f"<p>An unexpected error occurred on the server. Our team has been notified "
-        f"and will investigate shortly.</p>"
-        "<p>If this problem persists, please try again later or contact support.</p>"
-        "</body></html>"
-    )
-
-    return HTMLResponse(
-        status_code=500,
-        content=body.encode("utf-8"),
-        headers={"Content-Type": "text/html; charset=utf-8"}
-    )
-
-
-
-
-@app.get("/health/version", include_in_schema=False)
-def _health_version() -> JSONResponse:
-    """Lightweight endpoint used by the version-aware bootstrapper
-    (start.sh) to detect stale builds. Returns the Cue Studio release
-    version declared in the top-level VERSION file. Safe to hit from the
-    browser — no side effects, no auth required (mirrors Directo's
-    /api/version contract)."""
-    return JSONResponse({"name": "cue-studio", "version": CUE_STUDIO_VERSION})
-
+CUE_STUDIO_VERSION = load_release_version(Path(__file__).resolve().parent.parent / "VERSION")
+api = app = create_api(CUE_STUDIO_VERSION)
 
 # Upload size caps — enforced in upload handlers. Tuned for real-world
 # media the app actually ingests; anything larger is almost certainly
@@ -598,18 +521,6 @@ def _safe_join(base: str, *parts: str) -> str | None:
         return joined
     except (ValueError, OSError):
         return None
-
-# CORS — restricted to localhost (the Vite dev server + the bundled UI
-# served from the same FastAPI process + Pinokio's HTTPS proxy at
-# https://<port>.localhost). Do NOT loosen this to `*` — the API has
-# no authentication and would be trivially CSRF'able from any site.
-_cors_origin_regex = r"^https?://(127\.0\.0\.1|localhost|\d+\.localhost)(:\d+)?$"
-api.add_middleware(
-    CORSMiddleware,
-    allow_origin_regex=_cors_origin_regex,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 # --- Generation job tracking ---
 from services.job_lifecycle import (
@@ -25499,6 +25410,7 @@ def _run_generation(job_id: str, *, finalize: bool = True) -> bool:
                     "multi_clip_concat_audio", None,
                 )
                 multi_clip_audio_start_sec = raw_params.pop("multi_clip_audio_start_sec", 0.0)
+                master_clip_frames = raw_params.pop("_director_master_clip_frames", None)
                 omni_sequence_continuity = bool(
                     raw_params.pop("_omni_sequence_continuity", False)
                 )
@@ -25517,6 +25429,12 @@ def _run_generation(job_id: str, *, finalize: bool = True) -> bool:
                     len(per_clip_continuations or []),
                     1,
                 )
+                if master_clip_frames is not None and not (
+                    isinstance(master_clip_frames, list)
+                    and len(master_clip_frames) == clip_count
+                    and all(type(frames) is int and frames > 0 for frames in master_clip_frames)
+                ):
+                    raise ValueError("Director master requires one positive frame target per clip.")
 
                 # Get model latent_size for frame quantization — wgp.py quantizes
                 # video_length to (n-1)//latent_size*latent_size+1, so we must match
@@ -25660,7 +25578,9 @@ def _run_generation(job_id: str, *, finalize: bool = True) -> bool:
                     clip_params["video_length"] = clip_frames
                     clip_params["trim_tail_frames"] = trim_tail
                     clip_params["audio_frame_offset"] = cumulative_offset
-                    cumulative_offset += clip_frames - trim_tail  # advance by post-trim frames for audio sync
+                    cumulative_offset += (
+                        master_clip_frames[i] if master_clip_frames is not None else clip_frames - trim_tail
+                    )
                     total_trimmed_frames += trim_tail
                     clip_params["multi_clip_info"] = {
                         "group_id": group_id,
@@ -25672,6 +25592,8 @@ def _run_generation(job_id: str, *, finalize: bool = True) -> bool:
                         "omni_sequence_continuity": omni_sequence_continuity,
                         "target_total_frames": omni_sequence_target_frames,
                     }
+                    if master_clip_frames is not None:
+                        clip_params["multi_clip_info"]["clip_frame_targets"] = master_clip_frames
                     # Director supplies the prompt mode explicitly so normal
                     # paragraph breaks cannot be mistaken for window prompts.
                     # Retain newline inference only for legacy/Studio callers.

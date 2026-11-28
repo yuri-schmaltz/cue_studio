@@ -12,6 +12,16 @@ on:
   workflow_dispatch:
 
 jobs:
+  runtime-locks:
+    name: Runtime lock source integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: python scripts/verify_runtime_locks.py
+
   guard:
     name: Clean-repo guard + Python checks
     runs-on: ubuntu-latest
@@ -29,14 +39,8 @@ jobs:
         # (unterminated docstring, stray tokens) once shipped to main and
         # only surfaced as a CI failure, because nothing imported it.
         run: python -m compileall -q app/services app/routers app/launch.py scripts
-      # Single source of truth for the CI dependency surface. The three
-      # jobs used to carry three hand-copied lists that drifted apart —
-      # the guard job never installed `gradio` (breaking collection of
-      # tests/test_yue_music_model.py) and no job installed `soundfile`
-      # (breaking `import launch` in the smoke-import job). Installing
-      # from one file makes that class of drift impossible.
-      - name: Install CI dependencies
-        run: python -m pip install -r app/requirements-ci.txt
+      - name: Ensure FFmpeg is available
+        run: bash scripts/ci-ensure-ffmpeg.sh
       - name: Install CPU PyTorch test dependency
         run: >-
           python -m pip install
@@ -44,6 +48,10 @@ jobs:
           "torchvision==0.22.1"
           "torchaudio==2.7.1"
           --index-url https://download.pytorch.org/whl/cpu
+      - name: Install CI dependencies
+        run: python -m pip install -r app/requirements-ci.txt
+      - name: Record resolved dependency versions
+        run: python -m pip list
       - name: Python unit tests
         # pytest is the canonical runner: the conftest.py hooks
         # sys.path before collection, and pyproject.toml's
@@ -53,8 +61,6 @@ jobs:
         # default gauntlet. opt in with `-m browser` / `-m smoke`
         # when the matching dependency is available.
         run: python -m pytest tests/ -v
-      - name: Runtime lock source integrity
-        run: python scripts/verify_runtime_locks.py
 
   smoke-import:
     # Pattern lifted from directo_studio v1.1.7 (lifted the smoke-import
@@ -72,12 +78,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
-      - name: Install CI dependencies
-        # Same canonical file the guard job installs, so a smoke failure
-        # here is independent of an install failure in guard (the two jobs
-        # still run on separate runners) while the dependency surface
-        # itself can no longer drift between them.
-        run: python -m pip install -r app/requirements-ci.txt
       - name: Install CPU PyTorch test dependency
         run: >-
           python -m pip install
@@ -85,6 +85,10 @@ jobs:
           "torchvision==0.22.1"
           "torchaudio==2.7.1"
           --index-url https://download.pytorch.org/whl/cpu
+      - name: Install CI dependencies
+        run: python -m pip install -r app/requirements-ci.txt
+      - name: Record resolved dependency versions
+        run: python -m pip list
       - name: Run smoke-import
         run: python -m pytest tests/test_smoke_imports.py -m smoke -v
 
@@ -116,7 +120,7 @@ jobs:
         run: npm test
 
   wizard-browser:
-    name: Wizard E2E browser smoke (E0)
+    name: Production bundle and Wizard browser checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -133,28 +137,27 @@ jobs:
         with:
           python-version: "3.10"
       - name: Ensure FFmpeg is available
-        run: |
-          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
-            sudo apt-get update && sudo apt-get install -y ffmpeg
-          fi
-      - name: Install backend + Playwright dependencies
-        run: >-
-          python -m pip install
-          -r app/requirements-ci.txt
-          "playwright==1.64.1"
-      - name: Install CPU PyTorch and core model test dependencies
+        run: bash scripts/ci-ensure-ffmpeg.sh
+      - name: Install CPU PyTorch test dependency
         run: >-
           python -m pip install
           "torch==2.7.1"
           "torchvision==0.22.1"
           "torchaudio==2.7.1"
           --index-url https://download.pytorch.org/whl/cpu
+      - name: Install backend + Playwright dependencies
+        run: >-
+          python -m pip install
+          -r app/requirements-ci.txt
+          "playwright==1.64.1"
+      - name: Record resolved dependency versions
+        run: python -m pip list
       - name: Install Chromium for Playwright
         run: python -m playwright install --with-deps chromium
-      - name: Run Wizard E2E browser smoke
+      - name: Run production bundle and Wizard browser checks
         env:
           E0_ARTIFACTS_DIR: ${{ runner.temp }}/e0-wizard-artifacts
-        run: python -m pytest tests/test_wizard_e2e_browser.py -m browser -v
+        run: python -m pytest tests/test_wizard_e2e_browser.py tests/test_production_bundle_browser.py -m browser -v
       - name: Upload Wizard E2E logs, screenshots, and receipt
         if: always()
         uses: actions/upload-artifact@v4

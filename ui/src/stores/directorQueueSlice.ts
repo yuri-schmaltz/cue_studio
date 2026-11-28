@@ -144,22 +144,24 @@ export const createDirectorQueueSlice: StateCreator<
   },
 
   moveDirectorQueueEntry: async (entryId: string, direction: -1 | 1) => {
-    const queue = get().directorQueue
-    if (!queue) return
+    const { directorQueue: queue, directorQueueLoading } = get()
+    if (!queue || directorQueueLoading) return null
     const ids = queue.entries.map(entry => entry.id)
     const from = ids.indexOf(entryId)
     const to = from + direction
-    if (from < 0 || to < 0 || to >= ids.length) return
+    if (from < 0 || to < 0 || to >= ids.length) return null
     ;[ids[from], ids[to]] = [ids[to], ids[from]]
     set({ directorQueueLoading: true })
     try {
       const updated = await queueApi.reorder(ids)
       set({ directorQueue: updated, directorQueueLoading: false })
+      return updated
     } catch (e) {
       set({
         directorQueueLoading: false,
         directorError: e instanceof Error ? e.message : 'Failed to reorder Director queue',
       })
+      return null
     }
   },
 

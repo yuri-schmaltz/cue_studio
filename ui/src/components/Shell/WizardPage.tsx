@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../../stores/useStore'
 import { DirectorTechnicalPromptField } from '../Sidebar/DirectorTechnicalPromptField'
@@ -8,6 +8,7 @@ import { DirectorSongSetup } from '../Sidebar/DirectorSongSetup'
 import { AdditionalRefsSection } from '../Sidebar/DirectorReferencePanels'
 import { DirectorErrorBanner } from '../Sidebar/DirectorErrorBanner'
 import { DirectorReview } from '../Director/DirectorReview'
+import { BriefingHistoryControls } from '../Director/BriefingHistoryControls'
 import { DirectorPlanColumn } from '../Sidebar/DirectorPlanColumn'
 import { DirectorOutputColumn } from '../Director/DirectorOutputColumn'
 import { DirectorStatusBar } from '../Stages/DirectorStatusBar'
@@ -40,7 +41,23 @@ function Wizard({ project }: { project: string }) {
     speakers: s.directorSpeakerMappings,
   })))
   const step = useStore(s => s.wizardStep)
-  const setStep = (value: number) => { useStore.setState({ wizardStep: value }); void useStore.getState().saveDirectorDraftNow() }
+  const heading = useRef<HTMLHeadingElement>(null)
+  const focusStep = useRef<number | null>(null)
+  const setStep = (value: number) => {
+    if (value === step) {
+      heading.current?.focus()
+      return
+    }
+    focusStep.current = value
+    useStore.setState({ wizardStep: value })
+    void useStore.getState().saveDirectorDraftNow()
+  }
+  useEffect(() => {
+    if (focusStep.current === step) {
+      focusStep.current = null
+      heading.current?.focus()
+    }
+  }, [step])
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const actions = useStore.getState()
@@ -101,7 +118,7 @@ function Wizard({ project }: { project: string }) {
         onClick={() => { setStep(index); setNotice('') }}><span>{String(index + 1).padStart(2, '0')}</span>{label}</button>
     </li>)}</ol>
     <section className="wizard-surface" aria-labelledby="wizard-step-heading">
-      <h2 id="wizard-step-heading" tabIndex={-1}>{step + 1}. {steps[step][0]}</h2><p className="text-sm text-text-secondary">{steps[step][1]}</p>
+      <h2 id="wizard-step-heading" ref={heading} tabIndex={-1}>{step + 1}. {steps[step][0]}</h2><p className="text-sm text-text-secondary">{steps[step][1]}</p>
       {notice && <p role="status" className="text-sm">{notice}</p>}
       <DirectorErrorBanner error={s.error} pipelineStatus={s.status} />
       {step === 0 && <div className="wizard-fields">
@@ -113,7 +130,7 @@ function Wizard({ project }: { project: string }) {
           {s.audio && <p>{s.audio.name}</p>}{s.analysis && <p className="text-sm text-emerald-400">Audio analyzed · {Math.round(s.analysis.duration)} seconds</p>}</>}
         {(running || busy) && <p role="status">{s.message || 'Analyzing source material…'}</p>}
       </div>}
-      {step === 1 && <div className="wizard-fields"><label>Story and scenes<textarea rows={12} value={s.description} disabled={running || paused} onChange={e => actions.directorSetSceneDescription(e.target.value)} placeholder="Describe what happens in the video, who appears and how each scene should look." /></label>
+      {step === 1 && <div className="wizard-fields"><BriefingHistoryControls disabled={running || paused || busy} /><label>Story and scenes<textarea rows={12} value={s.description} disabled={running || paused} onChange={e => actions.directorSetSceneDescription(e.target.value)} placeholder="Describe what happens in the video, who appears and how each scene should look." /></label>
         <DirectorTechnicalPromptField /><DirectorScriptReconciliationBanner />
       </div>}
       {step === 2 && <div className="wizard-fields"><AdditionalRefsSection />

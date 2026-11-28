@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   Download,
@@ -46,6 +46,10 @@ function safeFilename(value: string): string {
 export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [capabilities, setCapabilities] = useState<EditorExportCapabilities | null>(null)
   const project = useEditorStore(state => state.project)
+  const modal = useRef<HTMLDialogElement>(null)
+  const filenameInput = useRef<HTMLInputElement>(null)
+  const filenameId = useId()
+  const visible = open && Boolean(project)
   const exportJobId = useEditorStore(state => state.exportJobId)
   const exportProgress = useEditorStore(state => state.exportProgress)
   const setExportSettings = useEditorStore(state => state.setExportSettings)
@@ -56,13 +60,16 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
   ))
 
   useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+    const dialog = modal.current
+    if (!visible || !dialog) return
+    const trigger = document.activeElement
+    dialog.showModal()
+    filenameInput.current?.focus()
+    return () => {
+      if (dialog.open) dialog.close()
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose, open])
+  }, [visible])
 
   useEffect(() => {
     if (!open) return
@@ -92,21 +99,27 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
   if (!open || !project) return null
 
   return (
-    <div
-      className="fixed inset-0 z-[150] flex h-[100dvh] items-center justify-center overflow-hidden bg-black/65 px-3 backdrop-blur-sm"
+    <dialog
+      ref={modal}
+      aria-labelledby={`${filenameId}-heading`}
+      className="fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none items-center justify-center overflow-hidden bg-transparent px-3 text-text-primary open:flex backdrop:bg-black/65 backdrop:backdrop-blur-sm"
       style={{
         paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
         paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
       }}
+      onCancel={event => {
+        event.preventDefault()
+        onClose()
+      }}
       onMouseDown={event => {
-      if (event.target === event.currentTarget) onClose()
-    }}>
-      <section role="dialog" aria-modal="true" aria-label="Export Editor project" className="flex max-h-full w-full max-w-[720px] flex-col overflow-hidden rounded-2xl border border-border bg-bg-secondary shadow-2xl">
+        if (event.target === event.currentTarget) onClose()
+      }}>
+      <section className="flex max-h-full w-full max-w-[720px] flex-col overflow-hidden rounded-2xl border border-border bg-bg-secondary shadow-2xl">
         <header className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3.5">
           <div className="flex items-center gap-2.5">
             <span className="grid h-8 w-8 place-items-center rounded-lg bg-cta/15 text-cta"><Film size={16} /></span>
             <div>
-              <h2 className="text-sm font-semibold text-text-primary">Export video</h2>
+              <h2 id={`${filenameId}-heading`} className="text-sm font-semibold text-text-primary">Export Editor project</h2>
               <p className="text-2xs text-text-muted">{project.name} · {formatEditorTime(duration)} timeline</p>
             </div>
           </div>
@@ -119,9 +132,11 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
           <div className="grid gap-4 md:grid-cols-[1fr_240px]">
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-2xs font-medium uppercase tracking-wider text-text-muted">File name</label>
+                <label htmlFor={filenameId} className="text-2xs font-medium uppercase tracking-wider text-text-muted">File name</label>
                 <div className="flex items-center rounded-lg border border-border bg-bg-tertiary focus-within:border-accent-blue/60">
                   <input
+                    id={filenameId}
+                    ref={filenameInput}
                     value={project.export.filename}
                     placeholder={`${project.name} edit`}
                     onChange={event => setExportSettings({ filename: safeFilename(event.target.value) })}
@@ -355,7 +370,7 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
                   <button type="button" onClick={() => stopGeneration(exportJobId)} className="rounded border border-red-500/25 px-1.5 py-0.5 text-2xs text-red-300 hover:bg-red-500/10">Cancel</button>
                 </span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-bg-active"><div className="h-full rounded-full bg-accent-blue transition-all" style={{ width: `${Math.max(1, exportProgress * 100)}%` }} /></div>
+              <div role="progressbar" aria-label="Export progress" aria-valuenow={Math.round(exportProgress * 100)} className="h-1.5 overflow-hidden rounded-full bg-bg-active"><div className="h-full rounded-full bg-accent-blue transition-all" style={{ width: `${Math.max(1, exportProgress * 100)}%` }} /></div>
             </div>
           ) : (
             <div className="flex items-center justify-between gap-3">
@@ -381,6 +396,6 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
           )}
         </footer>
       </section>
-    </div>
+    </dialog>
   )
 }

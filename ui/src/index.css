@@ -1148,7 +1148,7 @@ input[type="range"]::-webkit-slider-thumb {
    old text button so the primary action still stands out in the row. */
 .project-open-icon { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; flex-shrink:0; border-radius:7px; background:color-mix(in srgb,var(--color-accent-blue) 14%,transparent); color:var(--color-accent-blue); }
 .project-open-icon:hover { background:color-mix(in srgb,var(--color-accent-blue) 24%,transparent); }
-.project-open-icon:disabled { opacity:.5; cursor:not-allowed; }
+.project-open-icon[aria-disabled="true"] { opacity:.5; cursor:not-allowed; }
 /* Empty-state block. Lives inside .section-container (a flex column)
    so flex:1 makes it expand to fill the space below the toolbar, and
    justify-content:center pulls the icon+heading+description into the

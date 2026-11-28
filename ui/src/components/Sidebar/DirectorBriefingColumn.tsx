@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react'
 import { Upload, Loader2, Music, RotateCcw, Check, X, ChevronRight, ChevronDown, ImageIcon, Play, Pause, Send, Users, FileText, ListVideo, Sparkles, Film, Wand2 } from 'lucide-react'
 import { useStore, directorModelUsesFixedMediaStrength, resolveResolution, getModelMode } from '../../stores/useStore'
+import { BriefingHistoryControls } from '../Director/BriefingHistoryControls'
 import { fetchModelOptions, getFileUrl } from '../../api/client'
 import { DirectorLoraSelector, LoraRecipesButton, LoraBrowseButton } from '../SettingsDrawer/DirectorLoraSelector'
 import { DirectorSongSetup } from './DirectorSongSetup'
@@ -492,19 +493,12 @@ export function DirectorBriefingColumn() {
   // render") and the entire tree went blank. Removing the placeholders
   // is safe: the live state lives inside DirectorPlanColumn now, so
   // this component no longer needs that index slot.
-  const [chatInput, setChatInput] = useState('')
+  const chatInput = sceneDescription
   const [draftQueuePending, setDraftQueuePending] = useState(false)
   const [draftQueueConfirmation, setDraftQueueConfirmation] = useState<string | null>(null)
   const videoModel = useStore(s => s.selectedModelPerMode.video || 'ltx2_22B_distilled_1_1')
   const [wizardLoading, setWizardLoading] = useState(false)
   const [lastOriginalText, setLastOriginalText] = useState<string | null>(null)
-
-  // Sync chatInput with store's sceneDescription when entering style step or when store updates
-  useEffect(() => {
-    if (sceneDescription && sceneDescription !== chatInput) {
-      setChatInput(sceneDescription)
-    }
-  }, [chatInput, sceneDescription])
 
   useEffect(() => {
     if (!draftQueueConfirmation) return
@@ -650,8 +644,7 @@ export function DirectorBriefingColumn() {
   // Send if they want a fresh structure.
   const loadScriptIntoDescription = useCallback(({ text }: { text: string }) => {
     setSceneDescription(text)
-    setChatInput(text)
-  }, [setSceneDescription, setChatInput])
+  }, [setSceneDescription])
   const handleScriptFile = useCallback(async (file: File) => {
     setScriptError('')
     setScriptLoading(true)
@@ -700,10 +693,7 @@ export function DirectorBriefingColumn() {
         if (mvGenerateSetup) {
           setSongDescription(res.enhanced)
         } else {
-          setChatInput(res.enhanced)
-          if (step === 'style') {
-            setSceneDescription(res.enhanced)
-          }
+          setSceneDescription(res.enhanced)
         }
         setDraftQueueConfirmation('Idea enhanced successfully by the Director Assistant!')
       }
@@ -714,7 +704,7 @@ export function DirectorBriefingColumn() {
     } finally {
       setWizardLoading(false)
     }
-  }, [wizardLoading, mvGenerateSetup, songDescription, chatInput, isMusicVideo, analysis, isShortFilm, shortFilmTargetDuration, videoModel, setSongDescription, setChatInput, step, setSceneDescription])
+  }, [wizardLoading, mvGenerateSetup, songDescription, chatInput, isMusicVideo, analysis, isShortFilm, shortFilmTargetDuration, videoModel, setSongDescription, setSceneDescription])
 
   const chatInputEnabled = (step === 'style' || mvGenerateSetup || activeTab === 'description') && !loading
 
@@ -923,7 +913,6 @@ export function DirectorBriefingColumn() {
               onClick={() => {
                 if (mvGenerateSetup) setSongDescription(lastOriginalText)
                 else {
-                  setChatInput(lastOriginalText)
                   setSceneDescription(lastOriginalText)
                 }
                 setLastOriginalText(null)
@@ -941,14 +930,12 @@ export function DirectorBriefingColumn() {
 
   const renderComposer = (headerTitle?: string, fillSpace?: boolean) => (
     <div className={`gap-3 flex flex-col ${headerTitle ? 'space-y-2' : ''} ${fillSpace ? 'flex-1 min-h-0' : ''}`}>
-      {headerTitle ? (
-        <header className="flex items-center justify-between gap-2 shrink-0">
-          <h3 className="text-xs text-text-muted uppercase tracking-wider font-semibold">
-            {headerTitle}
-          </h3>
-          <div />
-        </header>
-      ) : null}
+      <header className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+        {headerTitle && (
+          <h3 className="text-xs text-text-muted uppercase tracking-wider font-semibold">{headerTitle}</h3>
+        )}
+        <BriefingHistoryControls disabled={!chatInputEnabled} />
+      </header>
 
       {/* Field container */}
       <div className={`relative w-full ${fillSpace ? 'flex-1 min-h-0' : ''}`}>
@@ -959,7 +946,6 @@ export function DirectorBriefingColumn() {
               const v = e.target.value
               setDraftQueueConfirmation(null)
               if (mvGenerateSetup) { setSongDescription(v); return }
-              setChatInput(v)
               setSceneDescription(v)
             }}
             onKeyDown={e => {
@@ -968,6 +954,7 @@ export function DirectorBriefingColumn() {
                 handleChatSubmit()
               }
             }}
+            aria-label={mvGenerateSetup ? 'Music briefing' : 'Director briefing'}
             placeholder={chatInputPlaceholder}
             disabled={!chatInputEnabled}
             aria-keyshortcuts="Shift+Enter"
@@ -980,7 +967,6 @@ export function DirectorBriefingColumn() {
               const v = e.target.value
               setDraftQueueConfirmation(null)
               if (mvGenerateSetup) { setSongDescription(v); return }
-              setChatInput(v)
               setSceneDescription(v)
             }}
             onKeyDown={e => {
@@ -989,6 +975,7 @@ export function DirectorBriefingColumn() {
                 handleChatSubmit()
               }
             }}
+            aria-label={mvGenerateSetup ? 'Music briefing' : 'Director briefing'}
             placeholder={chatInputPlaceholder}
             disabled={!chatInputEnabled}
             rows={4}

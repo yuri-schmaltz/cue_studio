@@ -49,13 +49,15 @@ def test_installer_stops_its_child_when_native_parent_exits(tmp_path):
     uv = runtime / 'installer/bin/uv'
     uv.write_text(f'#!{sys.executable}\nimport os,time\nfrom pathlib import Path\nPath(__file__).with_suffix(".pid").write_text(str(os.getpid()))\ntime.sleep(60)\n')
     uv.chmod(0o700)
+    installer_log = tmp_path / 'installer.log'
     parent_code = '''import subprocess,os,sys,time
 env={**os.environ, 'CUE_DESKTOP_PARENT_PID':str(os.getpid())}
-child=subprocess.Popen(sys.argv[1:],env=env,start_new_session=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+with open(sys.argv[1], 'w') as log:
+    child=subprocess.Popen(sys.argv[2:],env=env,start_new_session=True,stdout=log,stderr=subprocess.STDOUT)
 print(child.pid,flush=True)
 time.sleep(60)
 '''
-    parent = subprocess.Popen([sys.executable, '-c', parent_code, sys.executable, str(SCRIPT),
+    parent = subprocess.Popen([sys.executable, '-c', parent_code, str(installer_log), sys.executable, str(SCRIPT),
         '--app-dir', str(app), '--runtime-dir', str(runtime), '--profile', 'E0'], stdout=subprocess.PIPE, text=True)
     installer_pid = int(parent.stdout.readline())
     def running(pid):
@@ -66,9 +68,11 @@ time.sleep(60)
             return False
     try:
         deadline = time.monotonic() + 10
-        while not uv.with_suffix('.pid').is_file() and time.monotonic() < deadline:
+        pid_file = uv.with_suffix('.pid')
+        while not pid_file.is_file() and running(installer_pid) and time.monotonic() < deadline:
             time.sleep(.05)
-        child_pid = int(uv.with_suffix('.pid').read_text())
+        assert pid_file.is_file(), f'Installer did not start uv:\n{installer_log.read_text()}'
+        child_pid = int(pid_file.read_text())
         parent.terminate()
         parent.wait(timeout=5)
         deadline = time.monotonic() + 5

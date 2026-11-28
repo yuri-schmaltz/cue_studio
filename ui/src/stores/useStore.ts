@@ -1121,7 +1121,7 @@ export interface AppState {
   startDirectorQueue: () => Promise<void>
   pauseDirectorQueue: () => Promise<void>
   removeDirectorQueueEntry: (entryId: string) => Promise<void>
-  moveDirectorQueueEntry: (entryId: string, direction: -1 | 1) => Promise<void>
+  moveDirectorQueueEntry: (entryId: string, direction: -1 | 1) => Promise<DirectorQueueState | null>
   queueCurrentDirectorPipeline: () => Promise<void>
 
   // Director pre-flight — what the project will cost before it is
@@ -1465,6 +1465,8 @@ export interface AppState {
   wizardStep: number
   directorDraftLoading: boolean
   directorDraftLoadFailed: boolean
+  directorBriefingHistory: import('./directorBriefingHistory').DirectorBriefingHistory
+  moveDirectorBriefing: (direction: -1 | 1) => Promise<void>
   directorDraftSnapshots: Array<{
     timestamp: number
     label?: string

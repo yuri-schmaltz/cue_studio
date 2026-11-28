@@ -115,7 +115,8 @@ def build_preflight_router(deps: DirectorPreflightDeps) -> APIRouter:
         except (TypeError, ValueError):
             steps = 8
 
-        fps = body.get("fps")
+        lock_scene_timing = body.get("lock_scene_timing") is True
+        fps = model_def.get("fps") if lock_scene_timing else body.get("fps")
         if fps is None:
             fps = video_params.get("fps")
         try:
@@ -159,38 +160,42 @@ def build_preflight_router(deps: DirectorPreflightDeps) -> APIRouter:
         except Exception as exc:  # noqa: BLE001
             logger.warning("Director pre-flight could not open the ETA history: %s", exc)
 
-        report = build_preflight_report(
-            planned_clips=planned_clips,
-            video_model=video_model,
-            resolution=resolution,
-            num_inference_steps=steps,
-            fps=fps_value,
-            frames_minimum=frames_minimum,
-            latent_size=latent_size,
-            window_overlap=int(video_params.get("sliding_window_overlap") or 0),
-            has_audio_guide=bool(body.get("has_audio_guide")),
-            has_start_images=bool(body.get("has_start_images")),
-            has_end_images=bool(body.get("has_end_images")),
-            activated_loras=_as_list(
-                video_params.get("activated_loras")
-                or body.get("activated_loras")
-            ),
-            loras_multipliers=str(
-                video_params.get("loras_multipliers")
-                or body.get("loras_multipliers")
-                or ""
-            ),
-            eta_history=eta_history,
-            hardware=hardware,
-            execution_profile=execution_profile,
-            execution_profile_error=execution_profile_error,
-            memory_policy=(
-                model_def.get("director_memory_policy")
-                or model_def.get("sliding_window_memory_policy")
-            ),
-            model_def=model_def,
-            default_settings=default_settings,
-        )
+        try:
+            report = build_preflight_report(
+                planned_clips=planned_clips,
+                video_model=video_model,
+                resolution=resolution,
+                num_inference_steps=steps,
+                fps=fps_value,
+                frames_minimum=frames_minimum,
+                latent_size=latent_size,
+                lock_scene_timing=lock_scene_timing,
+                window_overlap=int(video_params.get("sliding_window_overlap") or 0),
+                has_audio_guide=bool(body.get("has_audio_guide")),
+                has_start_images=bool(body.get("has_start_images")),
+                has_end_images=bool(body.get("has_end_images")),
+                activated_loras=_as_list(
+                    video_params.get("activated_loras")
+                    or body.get("activated_loras")
+                ),
+                loras_multipliers=str(
+                    video_params.get("loras_multipliers")
+                    or body.get("loras_multipliers")
+                    or ""
+                ),
+                eta_history=eta_history,
+                hardware=hardware,
+                execution_profile=execution_profile,
+                execution_profile_error=execution_profile_error,
+                memory_policy=(
+                    model_def.get("director_memory_policy")
+                    or model_def.get("sliding_window_memory_policy")
+                ),
+                model_def=model_def,
+                default_settings=default_settings,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         report["execution_profile_error"] = execution_profile_error
         return report
 

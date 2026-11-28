@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useStore } from './useStore'
+import { canMoveBriefing, initialBriefingHistory } from './directorBriefingHistory'
 import * as api from '../api/client'
 
 vi.mock('../api/client', async () => {
@@ -43,7 +44,10 @@ describe('workspaceSlice - Director draft snapshots', () => {
       directorPlannedClips: [],
       directorClipPlans: [],
       directorSceneDescription: '',
+      directorTechnicalPrompt: '',
+      directorSongDescription: '',
       directorDraftSnapshots: [],
+      directorBriefingHistory: initialBriefingHistory(),
     })
   })
 
@@ -122,6 +126,35 @@ describe('workspaceSlice - Director draft snapshots', () => {
     expect(snapshots[0].plannedClips).toEqual(clips1)
     expect(snapshots[0].sceneDescription).toBe('A retro detective story')
     expect(api.saveDirectorDraft).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps redo across a reopen and clears review state when restoring a briefing', async () => {
+    useStore.setState({ directorSceneDescription: 'Original shot', directorTechnicalPrompt: 'Hard light' })
+    await useStore.getState().saveDirectorDraftNow()
+    useStore.setState({
+      directorSceneDescription: 'Edited shot', directorTechnicalPrompt: 'Soft light',
+      directorClipPlans: [{ image_prompt: 'Edited shot' }] as any,
+      directorClipImages: [{ clipIndex: 0, prompt: 'Edited shot', file: new File([], 'approved.jpg'), filename: 'approved.jpg' }],
+      directorStep: 'review',
+    })
+
+    await useStore.getState().moveDirectorBriefing(-1)
+    expect(useStore.getState()).toMatchObject({
+      directorSceneDescription: 'Original shot',
+      directorTechnicalPrompt: 'Hard light',
+      directorClipPlans: [],
+      directorClipImages: [],
+      directorStep: 'style',
+    })
+    const saved = vi.mocked(api.saveDirectorDraft).mock.calls.at(-1)![1]
+    useStore.setState({ directorBriefingHistory: initialBriefingHistory() })
+    vi.mocked(api.fetchDirectorDraft).mockResolvedValueOnce(saved)
+    await useStore.getState().loadDirectorDraft('proj-1')
+    expect(canMoveBriefing(useStore.getState(), 1)).toBe(true)
+    await useStore.getState().moveDirectorBriefing(1)
+    expect(useStore.getState().directorSceneDescription).toBe('Edited shot')
+    expect(useStore.getState().directorTechnicalPrompt).toBe('Soft light')
+    expect(useStore.getState().directorClipImages).toEqual([])
   })
 
   it('archives a new snapshot only when planned clips change', async () => {

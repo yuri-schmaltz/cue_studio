@@ -30,7 +30,9 @@ from typing import Any, Mapping, Optional, Sequence
 from ..director_video_strategy import ROLLING_WINDOW, video_strategy
 from ..generation_eta import estimate_join_overhead_seconds
 from .clip_schedule import (
+    anchored_clip_frame_schedule,
     clip_duration_seconds,
+    covering_clip_frame_schedule,
     quantize_clip_frame_schedule,
     standard_clip_frame_schedule,
 )
@@ -469,6 +471,7 @@ def build_preflight_report(
     window_frames: Optional[int] = None,
     window_overlap: int = 0,
     quantize_frames: Optional[bool] = None,
+    lock_scene_timing: bool = False,
     model_def: Mapping[str, Any] | None = None,
     default_settings: Mapping[str, Any] | None = None,
     has_audio_guide: bool = False,
@@ -503,7 +506,14 @@ def build_preflight_report(
         fps=fps_value,
         min_clip_frames=minimum_frames,
     )
-    if quantize_frames:
+    master_frames = None
+    if lock_scene_timing:
+        if strategy != ROLLING_WINDOW:
+            raise ValueError("Locked scene timing requires a rolling-window model.")
+        master_frames = anchored_clip_frame_schedule(clips, fps_value)
+        durations = [frames / fps_value for frames in master_frames]
+        frame_counts = covering_clip_frame_schedule(master_frames, minimum_frames, latent)
+    elif quantize_frames:
         frame_counts = quantize_clip_frame_schedule(
             frame_counts, minimum_frames, latent,
         )
@@ -733,6 +743,7 @@ def build_preflight_report(
         "clip_count": len(clips),
         "total_duration_seconds": round(total_duration, 3),
         "total_frames": total_frames,
+        **({"master_frames": sum(master_frames)} if master_frames is not None else {}),
         "max_clip_frames": max_clip_frames,
         "per_clip": per_clip,
         "estimated_seconds": (

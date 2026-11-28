@@ -1,0 +1,97 @@
+{
+  "expected_tone_hz": [
+    1020,
+    1030
+  ],
+  "measured_tone_hz": [
+    1020.0,
+    1030.0
+  ],
+  "peak_vram_mib": 5060.0,
+  "peak_rss_mib": 30262.8,
+  "source_commit": "09788153f1f8b5c481c133546426b723c3c7bdaa",
+  "validation_mode": "tail",
+  "source_duration_seconds": 255,
+  "scene_count": 1,
+  "window_count": 2,
+  "source_spans_seconds": [
+    [
+      249.5,
+      252.25
+    ],
+    [
+      252.25,
+      255.0
+    ]
+  ],
+  "planning_ms": 158.14,
+  "render_ms": 542899.74,
+  "master_sha256": "188053113e238b8ef78b3a3186f87cae56f9939abacc9b60ebf7154cd295667d",
+  "master": "/tmp/cue-locked-musical-rwgo6dgs/projects/locked-musical-tail/.director/b4d4a17f/2026-11-25-11h11m33s_seed432376656_multiclip.mp4",
+  "probe": {
+    "container_seconds": 5.48,
+    "video_seconds": 5.48,
+    "video_frames": 137,
+    "audio_seconds": 5.48,
+    "width": 448,
+    "height": 256
+  },
+  "preflight": {
+    "schema": 1,
+    "video_model": "ltx2_22B_distilled_1_1",
+    "resolution": "512x288",
+    "fps": 25.0,
+    "num_inference_steps": 8,
+    "video_strategy": "rolling_window",
+    "window_frames": 82,
+    "clip_count": 2,
+    "total_duration_seconds": 5.48,
+    "total_frames": 146,
+    "master_frames": 137,
+    "max_clip_frames": 73,
+    "per_clip": [
+      {
+        "index": 0,
+        "start": 249.5,
+        "end": 252.25,
+        "duration_seconds": 2.72,
+        "frames": 73,
+        "estimated_seconds": null,
+        "eta_match": "none"
+      },
+      {
+        "index": 1,
+        "start": 252.25,
+        "end": 255.0,
+        "duration_seconds": 2.76,
+        "frames": 73,
+        "estimated_seconds": null,
+        "eta_match": "none"
+      }
+    ],
+    "estimated_seconds": null,
+    "estimated_clip_seconds": null,
+    "eta_confidence": "calibrating",
+    "eta_match": "none",
+    "eta_samples": 0,
+    "setup_seconds": 0.0,
+    "join_seconds": 0.0,
+    "gpu_vram_gb": 11.6,
+    "vram_required_gb": null,
+    "max_frames_at_detected_vram": null,
+    "effective_max_frames": null,
+    "peak_frames": 82,
+    "observed_window_frames": null,
+    "oom_risk": "unknown",
+    "oom_reason": "This model publishes no single-pass frame limit and this GPU has no rendering history for it, so the pre-flight cannot promise the render will fit in VRAM.",
+    "fallback_resolution": null,
+    "warnings": [
+      {
+        "code": "no_eta_history",
+        "severity": "warning",
+        "message": "This machine has no timing history for this model and resolution yet, so the duration estimate is unavailable. The first render teaches the estimator."
+      }
+    ],
+    "execution_profile_error": ""
+  }
+}

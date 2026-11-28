@@ -32,6 +32,12 @@ FLOW_TOLERANCES: dict[str, dict[str, Any]] = {
         "max_container_drift_sec": 0.25,
         "max_frame_delta": 1,
     },
+    "scene_timed_master": {
+        "duration_tolerance_sec": 0.05,
+        "max_av_drift_sec": 0.05,
+        "max_container_drift_sec": 0.05,
+        "max_frame_delta": 0,
+    },
     "take": {
         "duration_tolerance_sec": 0.25,
         "max_av_drift_sec": 0.25,
@@ -169,7 +175,7 @@ def quarantine_failed_media(
     return target
 
 
-def probe_media_metrics(path: Path | str) -> dict[str, Any]:
+def probe_media_metrics(path: Path | str, *, count_frames: bool = True) -> dict[str, Any]:
     """Probe video/audio streams, decoded frame counts, and container timing via ffprobe."""
     target = Path(path)
     ffprobe_bin = os.environ.get("FFPROBE_BINARY", "ffprobe")
@@ -178,7 +184,7 @@ def probe_media_metrics(path: Path | str) -> dict[str, Any]:
             ffprobe_bin,
             "-v",
             "error",
-            "-count_frames",
+            *(["-count_frames"] if count_frames else []),
             "-show_entries",
             (
                 "stream=index,codec_type,codec_name,width,height,"
@@ -327,6 +333,11 @@ def validate_media_contract(
             reasons.append(f"Video width {width} != expected {int(expected_width)}")
         if expected_height is not None and height != int(expected_height):
             reasons.append(f"Video height {height} != expected {int(expected_height)}")
+        fps = video.get("fps")
+        if expected_fps is not None and (
+            fps is None or not math.isclose(fps, expected_fps, rel_tol=1e-4)
+        ):
+            reasons.append(f"Video FPS {fps} differs from expected {expected_fps:g}")
 
         decoded_frames = video.get("decoded_frames")
         nb_frames = video.get("nb_frames")
@@ -441,6 +452,7 @@ def publish_video(
     writer,
     *,
     cancelled=None,
+    before_publish=None,
     profile: str = "default",
     expected_frames: int | None = None,
     expected_fps: float | None = None,
@@ -492,10 +504,12 @@ def publish_video(
             if receipt_path is not None and isinstance(exc.receipt, dict):
                 _write_json_atomic(Path(receipt_path), exc.receipt)
             raise
-        if cancelled and cancelled():
-            return False
         with temporary.open("rb") as encoded:
             os.fsync(encoded.fileno())
+        if cancelled and cancelled():
+            return False
+        if before_publish is not None and not before_publish():
+            return False
         os.replace(temporary, destination)
         if receipt_path is not None:
             receipt["artifact"]["path"] = str(destination)

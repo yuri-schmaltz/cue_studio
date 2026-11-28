@@ -40,6 +40,8 @@ from services.director_model_compat import (
     assess_director_model,
 )
 from services.director.clip_schedule import (
+    anchored_clip_frame_schedule,
+    covering_clip_frame_schedule,
     quantize_clip_frame_schedule as _quantize_clip_frame_schedule_impl,
     standard_clip_frame_count as _standard_clip_frame_count,
 )
@@ -2825,7 +2827,13 @@ def _rerun_clip_video_impl(out_dir: str, pid: str, clip_index: int, prompt_overr
                 fallback_frames=saved_plan.get("duration_frames"),
             )
         requested_frames.append(frame_count)
-    if director_strategy in {BOUNDED_START_END, OMNI_REFERENCE}:
+    master_clip_frames = (
+        anchored_clip_frame_schedule(planned_clips, fps)
+        if snapshot.get("lock_scene_timing") is True else None
+    )
+    if master_clip_frames is not None:
+        frame_schedule = covering_clip_frame_schedule(master_clip_frames, min_frames, latent_size)
+    elif director_strategy in {BOUNDED_START_END, OMNI_REFERENCE}:
         frame_schedule = []
         maximum_frames = int(
             execution_profile.get("effective_max_frames")
@@ -3005,7 +3013,7 @@ def _rerun_clip_video_impl(out_dir: str, pid: str, clip_index: int, prompt_overr
     audio_path = snapshot.get("audio_path") or ""
     audio_origin_frames = round(_audio_timeline_start(planned_clips) * fps)
     clip_start = (
-        audio_origin_frames + sum(frame_schedule[:clip_index])
+        audio_origin_frames + sum((master_clip_frames or frame_schedule)[:clip_index])
     ) / fps
     clip_duration_sec = video_length / fps
     slice_path = None
@@ -3906,8 +3914,30 @@ def rejoin_clips(out_dir: str, pid: str) -> dict:
     return _rejoin_clips_impl(out_dir, pid)
 
 
-def _rejoin_clips_impl(out_dir: str, pid: str) -> dict:
+def _rejoin_clips_impl(out_dir: str, pid: str, *, repair_control=None, cancelled=None) -> dict:
     """Re-join all clips from a saved pipeline using current best versions. Returns {filename}."""
+    from services.director.master import saved_master_contract
+    from services.media_publication import (
+        MediaValidationError,
+        validate_media_contract,
+        validation_receipt_path,
+    )
+
+    if repair_control is not None:
+        cancelled = repair_control["cancel_event"].is_set
+    if cancelled and cancelled():
+        raise _RepairCancelledError("Repair cancelled before preparing the master")
+
+    def allow_publication():
+        if repair_control is not None:
+            # The repair commits once the encoded master passes validation.
+            # Cancellation and that decision use the same lock.
+            with repair_control["state_lock"]:
+                if cancelled():
+                    return False
+                repair_control["finishing"] = True
+        return not (cancelled and cancelled())
+
     state = load_pipeline_state(out_dir, pid)
     if not state:
         raise ValueError(f"Pipeline {pid} not found")
@@ -3971,64 +4001,100 @@ def _rejoin_clips_impl(out_dir: str, pid: str) -> dict:
     # windowed generation, the full track is the real soundtrack. Story-mode
     # pipelines (no song) concat with the clips' own audio.
     snapshot = state.get("_params_snapshot") or {}
-    audio_path = snapshot.get("audio_path") or None
-    if audio_path and not os.path.isfile(audio_path):
-        audio_path = None
+    audio_path = snapshot.get("audio_path") or state.get("audio_path")
+    if audio_path:
+        if not os.path.isabs(audio_path):
+            audio_path = next(
+                (candidate for candidate in (
+                    os.path.join(clip_out_dir, audio_path),
+                    os.path.join(out_dir, audio_path),
+                    audio_path,
+                ) if os.path.isfile(candidate)),
+                audio_path,
+            )
+        if not os.path.isfile(audio_path):
+            raise ValueError("The source soundtrack is missing. Restore it before rejoining.")
     audio_start_sec = _audio_timeline_start([
         clip.get("planned_clip") or {} for clip in clips
     ]) if audio_path else 0.0
 
-    import time as _time
-    timestamp = _time.strftime("%Y-%m-%d-%Hh%Mm%Ss")
-    output_name = f"{timestamp}_rejoin_multiclip.mp4"
-    output_path = os.path.join(clip_out_dir, output_name)
+    contract = saved_master_contract(state, video_files, audio_path)
+    master_clip_frames = None
+    if snapshot.get("lock_scene_timing") is True:
+        if not audio_path:
+            raise ValueError("Locked scene timing requires the source soundtrack.")
+        master_clip_frames = anchored_clip_frame_schedule(
+            [clip.get("planned_clip") or {} for clip in clips], contract["expected_fps"],
+        )
+        fps = contract["expected_fps"]
+        audio_start_sec = round(audio_start_sec * fps) / fps
+        contract.update(profile="scene_timed_master", expected_frames=sum(master_clip_frames), require_audio=True)
+    signature_inputs = [
+        contract, audio_start_sec, _file_fingerprint(audio_path),
+        [_file_fingerprint(video) for video in video_files],
+    ]
+    if master_clip_frames is not None:
+        signature_inputs.append(master_clip_frames)
+    signature = hashlib.sha256(json.dumps(signature_inputs, sort_keys=True).encode()).hexdigest()
+    candidate = (state.get("repair") or {}).get("master_candidate") if repair_control is not None else None
+    candidate = candidate if isinstance(candidate, dict) else {}
+    output_name = candidate.get("filename") or ""
+    recoverable = bool(
+        candidate.get("signature") == signature
+        and isinstance(output_name, str)
+        and re.fullmatch(r"[0-9hms-]+_[0-9a-f]{32}_rejoin_multiclip\.mp4", output_name)
+    )
+    receipt = None
+    if recoverable:
+        output_path = os.path.join(clip_out_dir, output_name)
+        if os.path.isfile(output_path) and not os.path.islink(output_path):
+            try:
+                receipt = validate_media_contract(
+                    output_path, **contract, receipt_path=validation_receipt_path(output_path),
+                )
+            except (MediaValidationError, subprocess.CalledProcessError):
+                if output_name in (state.get("output_files") or []):
+                    raise
+            if receipt and not allow_publication():
+                raise _RepairCancelledError("Repair cancelled before publishing the master")
 
-    try:
-        # concatenate_multi_clip_videos is the join the original pipeline
-        # uses (ffmpeg concat FILTER, re-encodes to a uniform format). The
-        # previously-called wgp.concatenate_videos never existed — this path
-        # was unreachable until the video_filename backfill fix, so the
-        # AttributeError only surfaced now.
+    if receipt is None:
+        timestamp = time.strftime("%Y-%m-%d-%Hh%Mm%Ss")
+        output_name = f"{timestamp}_{uuid.uuid4().hex}_rejoin_multiclip.mp4"
+        output_path = os.path.join(clip_out_dir, output_name)
+        if repair_control is not None:
+            pending = {"filename": output_name, "signature": signature}
+            if not _persist_repair_state(out_dir, pid, repair_control, master_candidate=pending):
+                raise RuntimeError("Could not save the pending Director master")
         ok = _wgp.concatenate_multi_clip_videos(
             video_files,
             output_path,
             audio_path,
             audio_start_sec=audio_start_sec,
+            abort_callback=cancelled,
+            before_publish=allow_publication,
+            raise_on_error=True,
+            clip_frame_targets=master_clip_frames,
+            **contract,
         )
+        if not ok and cancelled and cancelled():
+            raise _RepairCancelledError("Repair cancelled before publishing the master")
         if not ok or not os.path.isfile(output_path):
             raise RuntimeError("ffmpeg concatenation failed (see server log for the clip that broke it)")
-        rejoin_params = _director_params_from_saved_state(state)
-        total_expected_frames = sum(
-            int((c.get("planned_clip") or {}).get("duration_frames") or 0)
-            for c in clips
-        ) or None
-        exec_profile = state.get("video_execution_profile") or {}
-        expected_fps = float(exec_profile.get("fps") or 24.0)
-        master_receipt = _validate_pipeline_video_file(
-            output_path,
-            profile="multiclip",
-            expected_frames=total_expected_frames,
-            expected_fps=expected_fps,
-            keep_failed=True,
-            quarantine_destination=output_path,
-        )
-        print(f"[Pipeline] Rejoined {len(video_files)} clips -> {output_name}")
+        receipt = json.loads(validation_receipt_path(output_path).read_text(encoding="utf-8"))
 
-        # Update pipeline state
-        def _update(s):
-            if output_name not in s.get("output_files", []):
-                s.setdefault("output_files", []).append(output_name)
-            s["master_stale"] = False
-            if master_receipt is not None:
-                s["master_validation"] = _compact_validation_summary(master_receipt)
-        _update_saved_pipeline(out_dir, pid, _update)
+    validation = _compact_validation_summary(receipt)
 
-        return {
-            "filename": output_name,
-            "validation": _compact_validation_summary(master_receipt) if master_receipt else None,
-        }
-    except Exception as e:
-        raise RuntimeError(f"Rejoin failed: {e}")
+    def _update(s):
+        if output_name not in s.get("output_files", []):
+            s.setdefault("output_files", []).append(output_name)
+        s["master_stale"] = False
+        s["master_validation"] = validation
+
+    if _update_saved_pipeline(out_dir, pid, _update) is None:
+        raise RuntimeError("Could not record the published Director master")
+    print(f"[Pipeline] Rejoined {len(video_files)} clips -> {output_name}")
+    return {"filename": output_name, "validation": validation}
 
 
 def _validation_profile_for_pipeline(
@@ -4631,12 +4697,13 @@ def _finish_pipeline_repair(
             if current_control is control:
                 current_control["finishing"] = True
             cancel_requested = control["cancel_event"].is_set()
-        if status == "completed" and cancel_requested:
+        if cancel_requested:
             status = "cancelled"
             phase = "cancelled"
             message = "Repair cancelled"
             error = None
             error_info = None
+            result_filename = None
         return _persist_repair_state_unlocked(
             out_dir,
             pid,
@@ -4755,9 +4822,8 @@ def _run_pipeline_repair(
                 message=f"Joining {clip_count} repaired clips",
                 error=None,
             )
-            result = _rejoin_clips_impl(out_dir, pid)
+            result = _rejoin_clips_impl(out_dir, pid, repair_control=control)
             result_filename = result.get("filename")
-            _raise_if_repair_cancelled(control)
             current += 1
 
         _finish_pipeline_repair(
@@ -4921,6 +4987,9 @@ def start_pipeline_repair(out_dir: str, pid: str) -> dict:
             "completed_at": None,
             "result_filename": None,
         }
+        previous = state.get("repair") or {}
+        if previous.get("status") in {"interrupted", "failed"} and previous.get("master_candidate"):
+            initial["master_candidate"] = previous["master_candidate"]
         with _pipeline_lock:
             if _pipeline_repairs.get(pid) is control:
                 control["snapshot"] = dict(initial)
@@ -6623,6 +6692,7 @@ def _run_pipeline(pid: str, resume: bool = False):
         output_files = None
         completed_clip_videos: list[str] = []
         clip_validations: dict[str, dict] = {}
+        resumed_master_name: Optional[str] = None
         master_validation: Optional[dict] = None
         resumed_video_slots = list(p.get("_clip_video_files") or []) if resume else []
 
@@ -6669,10 +6739,15 @@ def _run_pipeline(pid: str, resume: bool = False):
                         clip_validations[str(idx)] = res["validation"]
                 if _pipelines[pid]["status"] != "cancelled":
                     completed_clip_videos = list(resumed_video_slots)
-                    rejoin_res = _rejoin_clips_impl(pipeline_out_dir, pid)
-                    joined_name = rejoin_res.get("filename") or ""
+                    rejoin_res = _rejoin_clips_impl(
+                        pipeline_out_dir, pid,
+                        cancelled=lambda: _pipelines[pid]["status"] == "cancelled",
+                    )
+                    resumed_master_name = rejoin_res.get("filename")
                     master_validation = rejoin_res.get("validation")
-                    output_files = [f for f in completed_clip_videos if f] + ([joined_name] if joined_name else [])
+                    output_files = [f for f in completed_clip_videos if f]
+                    if resumed_master_name:
+                        output_files.append(resumed_master_name)
 
         if output_files is None:
             output_files = _run_video_generation(pid, params, clip_plans, planned_clips, clip_images, clip_keyframes, out_dir=pipeline_out_dir, workspace=pipeline_workspace)
@@ -6729,30 +6804,56 @@ def _run_pipeline(pid: str, resume: bool = False):
             if receipt is not None:
                 clip_validations[str(idx)] = _compact_validation_summary(receipt)
 
-        if output_files:
-            master_name = output_files[-1]
-            master_path = os.path.join(pipeline_out_dir, master_name)
-            if os.path.isfile(master_path) and master_validation is None:
-                total_exp_frames = None
-                if len(clip_plans) == 1 and planned_clips:
-                    try:
-                        raw_f = (planned_clips[0] or {}).get("duration_frames")
-                        total_exp_frames = int(raw_f) if raw_f else None
-                    except (TypeError, ValueError):
-                        total_exp_frames = None
+        from services.director.master import pipeline_master_filename
+
+        require_joined = len(clip_plans) > 1 and not params.get("seamless", True)
+        if require_joined:
+            # Preserve individual takes for resume if the encoder or the
+            # publication gate rejected the joined master.
+            _update_pipeline(
+                pid,
+                output_files=[name for name in completed_clip_videos if name],
+                _clip_video_files=completed_clip_videos,
+                _clip_validations=clip_validations,
+                master_validation=None,
+                master_stale=True,
+            )
+        master_name = resumed_master_name or pipeline_master_filename(
+            output_files or [], require_joined=require_joined,
+        )
+        master_path = os.path.join(pipeline_out_dir, master_name) if master_name else None
+        if not master_path or not os.path.isfile(master_path):
+            if require_joined:
+                raise RuntimeError("The joined master was not published. Resume to reuse the validated takes.")
+            raise RuntimeError("Video generation did not publish a master.")
+
+        if master_validation is None:
+            total_exp_frames = None
+            lock_scene_timing = params.get("lock_scene_timing") is True
+            if len(clip_plans) == 1 and planned_clips:
+                try:
+                    raw_f = (planned_clips[0] or {}).get("duration_frames")
+                    total_exp_frames = int(raw_f) if raw_f else None
+                except (TypeError, ValueError):
+                    pass
+            if lock_scene_timing:
+                total_exp_frames = sum(anchored_clip_frame_schedule(planned_clips, expected_fps))
+                m_profile = "scene_timed_master"
+            else:
                 m_profile = _validation_profile_for_pipeline(
                     params, is_master=True, clip_count=len(clip_plans), expected_frames=total_exp_frames,
                 )
-                m_receipt = _validate_pipeline_video_file(
-                    master_path,
-                    profile=m_profile,
-                    expected_frames=total_exp_frames,
-                    expected_fps=expected_fps,
-                    keep_failed=True,
-                    quarantine_destination=master_path,
-                )
-                if m_receipt is not None:
-                    master_validation = _compact_validation_summary(m_receipt)
+            m_receipt = _validate_pipeline_video_file(
+                master_path,
+                profile=m_profile,
+                expected_frames=total_exp_frames,
+                expected_fps=expected_fps,
+                require_audio=lock_scene_timing,
+                keep_failed=True,
+                quarantine_destination=master_path,
+            )
+            if m_receipt is not None:
+                master_validation = _compact_validation_summary(m_receipt)
 
         clip_img_sigs: dict[str, str] = {}
         clip_vid_sigs: dict[str, str] = {}
@@ -8136,6 +8237,11 @@ def _run_video_generation(pid: str, params: dict, clip_plans: list[dict],
     video_params = dict(params.get("video_params") or {})
     director_strategy = video_strategy(model_def)
     execution_profile = _director_video_execution_profile(params)
+    master_clip_frames = None
+    if params.get("lock_scene_timing") is True:
+        if director_strategy != ROLLING_WINDOW or len(planned_clips) != len(clip_plans):
+            raise ValueError("Locked scene timing requires a rolling-window model and one interval per planned clip.")
+        master_clip_frames = anchored_clip_frame_schedule(planned_clips, float(fps))
     shot_image_policy = _director_effective_shot_image_policy(params)
     uses_shot_images = shot_images_required(shot_image_policy)
     is_minimax_h3 = str(
@@ -8524,12 +8630,13 @@ def _run_video_generation(pid: str, params: dict, clip_plans: list[dict],
                     break
                 duration_sec = frame_count / float(fps)
                 planned_clip = planned_clips[clip_index]
-                planned_clip.update({
-                    "start": timeline_cursor,
-                    "end": timeline_cursor + duration_sec,
-                    "duration_sec": duration_sec,
-                    "duration_frames": frame_count,
-                })
+                planned_clip["duration_frames"] = frame_count
+                if master_clip_frames is None:
+                    planned_clip.update({
+                        "start": timeline_cursor,
+                        "end": timeline_cursor + duration_sec,
+                        "duration_sec": duration_sec,
+                    })
                 if clip_index < len(clip_plans):
                     clip_plans[clip_index]["_director_generation_frames"] = (
                         frame_count
@@ -8557,7 +8664,10 @@ def _run_video_generation(pid: str, params: dict, clip_plans: list[dict],
         # clip to the NEAREST valid length and carry the residual into the
         # next clip: every cumulative boundary stays within half a latent
         # step (±4 frames ≈ 0.16s) of the planned beat, forever.
-        if director_strategy == ROLLING_WINDOW:
+        if master_clip_frames is not None:
+            per_clip_frames = covering_clip_frame_schedule(master_clip_frames, _min_f, _latent)
+            _sync_planned_clips_to_schedule()
+        elif director_strategy == ROLLING_WINDOW:
             per_clip_frames = _quantize_clip_frame_schedule(
                 per_clip_frames, _min_f, _latent,
             )
@@ -8600,6 +8710,8 @@ def _run_video_generation(pid: str, params: dict, clip_plans: list[dict],
         if pipeline_type != "short_film_story" and audio_path
         else 0.0
     )
+    if master_clip_frames is not None:
+        audio_start_sec = round(audio_start_sec * fps) / fps
     audio_conditioning_path = _ltx25_vocal_conditioning_path(
         params,
         model_def,
@@ -8880,6 +8992,8 @@ def _run_video_generation(pid: str, params: dict, clip_plans: list[dict],
             **lora_params,
             **audio_params,
         }
+        if master_clip_frames is not None:
+            gen_params["_director_master_clip_frames"] = master_clip_frames
         if has_any_start and director_strategy != OMNI_REFERENCE:
             gen_params["image_start"] = image_start_paths
         if has_any_end:

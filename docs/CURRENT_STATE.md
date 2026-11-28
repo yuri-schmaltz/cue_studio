@@ -1,3 +1,31 @@
+## Estabilização local em 25/11/2026
+
+As mudanças desta rodada provisionam FFmpeg e ffprobe na CI, verificam os locks em job próprio e estabilizam a abertura e o diagnóstico do WebDriver. O Director passou a validar a remontagem antes da publicação, preservar cada master sob um nome distinto e recuperar um master já publicado quando o checkpoint do reparo foi interrompido. O histórico do briefing acompanha o rascunho por projeto. [Plano e aceite](../_reversa_forward/diagnostico-e-plano-2026-11-25.md)
+
+A suíte Python do candidato passou com 1.525 testes e 37 subtestes. Passaram também 356 testes da UI e oito testes Rust do desktop. Os contratos dirigidos após a extração do bootstrap e da composição HTTP passaram com 35 testes. Quatro cenários Chromium cobrem o bundle de produção, erro de conexão ao trocar de projeto, retomada do Wizard e exportação.
+
+O `.deb` e o AppImage passaram no primeiro uso, na atualização a partir do pacote anterior, na reprodução MP4 e na exportação nativa de 24 quadros com 1 s de áudio. O retorno ao `.deb` anterior preservou configuração, projeto, fila pausada, peso e histórico de pasta. [Evidências e condições de aceite](../_reversa_forward/diagnostico-e-plano-2026-11-25.md#execução-local-em-2511)
+
+A RTX 3060 entregou 73 quadros no caso curto e 291 quadros antes e depois do reparo do master de três clipes. Só o clipe invalidado foi regenerado. Seguem pendentes a homologação em um único SHA no GitHub, o musical com geração integral, os ensaios de hardware E1/E2/E4 e o wheel da CLI. [Recibo E3](E3_GPU_ACCEPTANCE_2026-11-25.json)
+
+A sentinela do musical gerou tomadas de 73 e 81 quadros para o trecho de 124–130 s. Ela revelou que o áudio externo podia exceder a duração do vídeo em 0,283 s e que o Director podia registrar a última tomada como master após a rejeição da montagem. As correções limitam a faixa à duração medida e mantêm as tomadas validadas para retomar. A remontagem dos arquivos reais publicou 154 quadros com áudio e vídeo de 6,160 s. Um ensaio separado de ajuste aos limites do roteiro entregou 150 quadros e 6,000 s com a mesma faixa. [Diagnóstico e plano](../_reversa_forward/diagnostico-e-plano-2026-11-25.md#execução-local-em-2511)
+
+Os quatro smokes dos pacotes locais de `7808fc2`, as atualizações do runtime nos dois formatos e o retorno ao `.deb` anterior passaram. A opção de preservar o tempo das cenas entregou 6.375 quadros e 255 s de áudio com 88 trechos sintéticos. Os 21 cortes internos coincidiram com os quadros do roteiro. A suíte Python desta alteração passou com 1.527 testes e 37 subtestes, e a regressão adicional do offset de áudio no worker passou separadamente. [Proveniência e critérios](../_reversa_forward/diagnostico-e-plano-2026-11-25.md#execução-local-em-2511)
+
+Os pacotes de `0978815` incluem o ajuste de duração. Ambos passaram no primeiro uso, na atualização, na reprodução e na exportação. O E0 foi instalado do zero e conferiu 289 pacotes. O retorno ao `.deb` de `7808fc2` preservou os dados do perfil. A sentinela em CPU confirmou o fim da faixa em 255 s e preservou o master aprovado durante a rejeição de uma tomada curta. Os quatro testes Chromium passaram em `c90eb92`, após o servidor de teste passar a montar o master com o encoder da produção. [Proveniência e resultados](../_reversa_forward/diagnostico-e-plano-2026-11-25.md#execução-local-em-2511)
+
+O E3 passou também em `7808fc2` limpo na RTX 3060. O reparo de 149,65 s regenerou só a segunda tomada e preservou os hashes das outras duas. Os masters original e reparado têm 291 quadros e 11,640 s em cada faixa. [Recibo E3 de `7808fc2`](E3_GPU_ACCEPTANCE_2026-11-25_7808fc2.json)
+
+O candidato local `b74b705` mantém o foco ao reordenar a fila e ao tentar abrir novamente um projeto após uma queda de conexão. O estado anunciado da fila usa a posição confirmada pelo servidor. Os seis cenários Chromium passaram, incluindo a reordenação por teclado em 430 e 1.440 px. [Resultados e condições de aceite](../_reversa_forward/diagnostico-e-plano-2026-11-25.md#execução-local-em-2511)
+
+Os pacotes Linux de `b74b705` passaram no primeiro uso, na reprodução H.264, na exportação e na atualização a partir dos pacotes anteriores. O retorno ao `.deb` de `7808fc2` preservou peso, projeto, fila, histórico e configuração no perfil isolado. [Hashes e procedência](../_reversa_forward/diagnostico-e-plano-2026-11-25.md#execução-local-em-2511)
+
+A sentinela em GPU no fim da faixa passou em `0978815`. As duas tomadas entregaram 137 quadros, 5,480 s em ambas as faixas e o corte no quadro 68. A inspeção confirmou a continuidade da personagem e do cenário. O ensaio integral de 22 cenas e 88 janelas está em andamento em `b74b705`. [Recibo da sentinela GPU](MUSICAL_GPU_SENTINEL_2026-11-25_0978815.json)
+
+O verificador do musical passou com a sentinela real e com as 88 janelas sintéticas. A conferência dos cortes do master integral e o E3 em `b74b705` estão enfileirados. O workflow desktop passou a aceitar uma execução anterior como origem do `.deb` de atualização e reversão. A extração validada por hash e os três testes nativos passaram localmente com os pacotes de `7808fc2` e `b74b705`. A execução do novo fluxo no GitHub segue pendente. [Plano e evidências](../_reversa_forward/diagnostico-e-plano-2026-11-25.md#execução-local-em-2511)
+
+O diretório de diagnóstico do desktop é configurado no primeiro passo do job. Os três workflows passam no `actionlint`. No musical, as primeiras 35 tomadas passaram nos testes de quadros e áudio. A coleta foi reanexada ao worker após a saída do monitor original, preservando a renderização em curso. [Medições e limites da coleta](../_reversa_forward/diagnostico-e-plano-2026-11-25.md#execução-local-em-2511)
+
 ## Atualização de duração, 06/11
 
 [Correção e medição real](DURATION_BUDGET_2026-11-06.md): planejamento breve e piso de geração corrigidos. Pedido 3s: vídeo 2,76s, contêiner 2,89s, margem ±0,25s. Pacotes atualizados disponíveis; sessão instalada preservada por haver produção ativa.

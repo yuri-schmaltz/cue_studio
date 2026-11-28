@@ -2,6 +2,7 @@ import { projectAdvancedDefaults } from './projectAdvancedDefaults'
 import type { StateCreator } from 'zustand'
 import * as api from '../api/client'
 import { sanitizeSpeakerMapping, serializeSpeakerMapping } from '../lib/speakerImage'
+import { initialBriefingHistory, loadBriefingHistory, readBriefing, recordBriefing } from './directorBriefingHistory'
 import type {
   AppSection,
   AspectRatio,
@@ -12,13 +13,20 @@ import type {
 } from '../types'
 import type { AppState } from './useStore'
 
+function productionOwnsDraft(state: AppState): boolean {
+  const status = state.pipelineStatus
+  return Boolean(state.pipelineId && status && status.phase !== 'completed'
+    && !['completed', 'failed', 'cancelled'].includes(status.status))
+}
+
 export type WorkspaceSlice = Pick<AppState,
   'workspaces' | 'activeWorkspace' | 'activeWorkspaceSetup' | 'activeWorkspaceSetupLoading' |
   'workspacesLoading' | 'browsingUploads' | 'loadWorkspaceSetup' | 'saveWorkspaceSetup' | 'applyWorkspaceSetup' |
   'loadWorkspaces' | 'switchWorkspace' | 'createWorkspace' | 'deleteWorkspace' |
   'projectsRoot' | 'loadProjectsRoot' | 'setProjectsRoot' |
   'loadDirectorDraft' | 'saveDirectorDraftNow' | 'clearDirectorDraft' |
-  'directorDraftLoading' | 'directorDraftLoadFailed' | 'wizardStep' | 'directorDraftSnapshots' | 'restoreDraftSnapshot'
+  'directorDraftLoading' | 'directorDraftLoadFailed' | 'wizardStep' | 'directorDraftSnapshots' | 'restoreDraftSnapshot' |
+  'directorBriefingHistory' | 'moveDirectorBriefing'
 >
 
 /** Workspace state and actions composed into the root store. */
@@ -26,6 +34,7 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
   let setupRequest = 0
   let workspaceRequest = 0
   let draftRequest = 0
+  const draftWrites = new Map<string, Promise<unknown>>()
   return ({
   workspaces: [],
   activeWorkspace: 'default',
@@ -239,6 +248,8 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
     }
     set({ directorDraftLoading: true, directorDraftLoadFailed: false })
     try {
+      const pending = draftWrites.get(name)
+      if (pending) await pending
       const draft = await api.fetchDirectorDraft(name)
       // A late draft belongs to the workspace/setup that requested it.
       // In particular an empty response must not reset a newly saved setup.
@@ -247,13 +258,17 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
         // Fresh project or project without a saved draft: clear leftover Director state.
         const previousSection = get().appSection
         get().directorReset()
-        if (previousSection === 'wizard') get().setAppSection('wizard')
+        if (previousSection !== 'director') get().setAppSection(previousSection)
+        set({ directorBriefingHistory: initialBriefingHistory() })
         const setup = get().activeWorkspaceSetup
         if (setup) get().applyWorkspaceSetup(setup)
         return
       }
 
-      const patch: Partial<AppState> = { wizardStep: Number.isInteger(draft.wizardStep) && Number(draft.wizardStep) >= 0 && Number(draft.wizardStep) <= 5 ? Number(draft.wizardStep) : 0 }
+      const patch: Partial<AppState> = {
+        ...readBriefing(draft),
+        wizardStep: Number.isInteger(draft.wizardStep) && Number(draft.wizardStep) >= 0 && Number(draft.wizardStep) <= 5 ? Number(draft.wizardStep) : 0,
+      }
       if (draft.directorAspectRatio) patch.directorAspectRatio = draft.directorAspectRatio
       if (draft.directorResolution) patch.directorResolution = draft.directorResolution
       if (draft.shortFilmPath) patch.shortFilmPath = draft.shortFilmPath
@@ -263,12 +278,6 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
       }
       if (draft.directorStep) {
         patch.directorStep = draft.directorStep as AppState['directorStep']
-      }
-      if (draft.directorSceneDescription !== undefined) {
-        patch.directorSceneDescription = draft.directorSceneDescription
-      }
-      if (draft.directorTechnicalPrompt !== undefined) {
-        patch.directorTechnicalPrompt = draft.directorTechnicalPrompt
       }
       if (draft.directorAudioPath) {
         patch.directorAudioPath = draft.directorAudioPath
@@ -311,9 +320,6 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
       if (draft.directorShotImageGuidance) {
         patch.directorShotImageGuidance = draft.directorShotImageGuidance
       }
-      if (draft.directorSongDescription !== undefined) {
-        patch.directorSongDescription = draft.directorSongDescription
-      }
       if (draft.directorSongLyrics !== undefined) {
         patch.directorSongLyrics = draft.directorSongLyrics
       }
@@ -323,9 +329,8 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
       if (typeof draft.directorSongInstrumental === 'boolean') {
         patch.directorSongInstrumental = draft.directorSongInstrumental
       }
-      if (Array.isArray(draft.snapshots)) {
-        patch.directorDraftSnapshots = draft.snapshots
-      }
+      patch.directorDraftSnapshots = Array.isArray(draft.snapshots) ? draft.snapshots : []
+      patch.directorBriefingHistory = loadBriefingHistory(draft.briefingHistory, readBriefing(draft))
 
       set(patch)
 
@@ -349,6 +354,27 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
   directorDraftLoadFailed: false,
   wizardStep: 0,
   directorDraftSnapshots: [],
+  directorBriefingHistory: initialBriefingHistory(),
+
+  moveDirectorBriefing: async (direction) => {
+    const s = get()
+    if (s.directorDraftLoading || s.directorDraftLoadFailed || productionOwnsDraft(s)) return
+    const history = recordBriefing(s.directorBriefingHistory, readBriefing(s))
+    const index = history.index + direction
+    const briefing = history.entries[index]
+    if (!briefing) return
+    set({
+      ...briefing,
+      directorBriefingHistory: { entries: history.entries, index },
+      directorClipPlans: [],
+      directorClipImages: [],
+      pipelineId: null,
+      pipelineStatus: null,
+      directorStep: s.directorStep === 'upload' ? 'upload' : 'style',
+    })
+    get().directorSetSceneDescription(briefing.directorSceneDescription)
+    await get().saveDirectorDraftNow()
+  },
 
   restoreDraftSnapshot: async (index: number) => {
     const s = get()
@@ -373,16 +399,10 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
     // is only registered (the v2 plan registers one so a refresh can
     // reattach) has no worker and never finishes on its own, so it must
     // not block the draft forever.
-    const pipelineStatus = s.pipelineStatus?.status
-    const pipelineIsActive = Boolean(
-      s.pipelineId
-      && pipelineStatus
-      && !['completed', 'failed', 'cancelled'].includes(pipelineStatus)
-      && s.pipelineStatus?.phase !== 'completed',
-    )
-    if (pipelineIsActive) {
+    if (productionOwnsDraft(s)) {
       return
     }
+    const briefingHistory = recordBriefing(s.directorBriefingHistory, readBriefing(s))
     const hasContent = Boolean(
       s.directorAudioPath
       || s.directorAnalysis
@@ -391,8 +411,10 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
       || s.directorTechnicalPrompt.trim()
       || s.directorSceneDescription.trim()
       || s.directorSongDescription.trim()
+      || briefingHistory.entries.length > 1
     )
     if (!hasContent) return
+    if (briefingHistory !== s.directorBriefingHistory) set({ directorBriefingHistory: briefingHistory })
 
     const currentSnapshots = [...(s.directorDraftSnapshots || [])]
     const hasClips = s.directorPlannedClips.length > 0
@@ -415,6 +437,7 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
     }
 
     const draft: api.DirectorDraft = {
+      briefingHistory,
       wizardStep: s.wizardStep,
       directorAspectRatio: s.directorAspectRatio,
       directorResolution: s.directorResolution,
@@ -444,10 +467,16 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
       snapshots: currentSnapshots,
       updatedAt: Date.now(),
     }
+    const pending = (draftWrites.get(workspace) ?? Promise.resolve()).then(() =>
+      api.saveDirectorDraft(workspace, draft).catch(err => {
+        console.warn('[Director] Save draft failed:', err)
+      }),
+    )
+    draftWrites.set(workspace, pending)
     try {
-      await api.saveDirectorDraft(workspace, draft)
-    } catch (err) {
-      console.warn('[Director] Save draft failed:', err)
+      await pending
+    } finally {
+      if (draftWrites.get(workspace) === pending) draftWrites.delete(workspace)
     }
   },
 
@@ -455,8 +484,11 @@ export const createWorkspaceSlice: StateCreator<AppState, [], [], WorkspaceSlice
     const workspace = get().activeWorkspace
     if (!workspace || workspace === '__uploads__') return
     try {
+      await draftWrites.get(workspace)
       await api.deleteDirectorDraft(workspace)
-      set({ directorDraftSnapshots: [] })
+      if (get().activeWorkspace === workspace) {
+        set({ directorDraftSnapshots: [], directorBriefingHistory: initialBriefingHistory() })
+      }
     } catch (err) {
       console.warn('[Director] Clear draft failed:', err)
     }

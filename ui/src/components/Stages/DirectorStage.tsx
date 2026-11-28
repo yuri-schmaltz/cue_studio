@@ -120,6 +120,7 @@ export function DirectorStage() {
   const directorClipPlans = useStore(s => s.directorClipPlans)
   const directorSceneDescription = useStore(s => s.directorSceneDescription)
   const directorTechnicalPrompt = useStore(s => s.directorTechnicalPrompt)
+  const hasBriefingHistory = useStore(s => s.directorBriefingHistory.entries.length > 1)
   const directorSongDescription = useStore(s => s.directorSongDescription)
   const directorSpeakerMappings = useStore(s => s.directorSpeakerMappings)
 
@@ -141,6 +142,7 @@ export function DirectorStage() {
       && !directorSceneDescription?.trim()
       && !directorSongDescription?.trim()
       && !directorTechnicalPrompt?.trim()
+      && !hasBriefingHistory
     ) {
       return
     }
@@ -156,6 +158,7 @@ export function DirectorStage() {
     directorSpeakerMappings,
     directorSceneDescription,
     directorTechnicalPrompt,
+    hasBriefingHistory,
     directorSongDescription,
     directorStep,
     saveDirectorDraftNow,

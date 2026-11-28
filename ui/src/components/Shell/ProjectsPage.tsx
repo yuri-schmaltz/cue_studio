@@ -190,6 +190,7 @@ export function ProjectsPage() {
   const visible = userProjects.filter(w => w.name.toLowerCase().includes(query.toLowerCase()))
 
   const open = async (workspace: string, section: AppSection) => {
+    if (busy !== null) return
     setBusy(workspace); setError(null)
     try {
       await switchWorkspace(workspace)
@@ -355,7 +356,7 @@ export function ProjectsPage() {
             <article
               key={workspace.name}
               className={`project-card ${workspace.name === active ? 'is-current' : ''} ${workspace.setup?.pinned ? 'is-pinned' : ''}`}
-              onDoubleClick={() => { if (!busy) void open(workspace.name, 'director') }}
+              onDoubleClick={() => void open(workspace.name, 'director')}
               title="Double-click to open in Director"
             >
               <div className={`project-banner ${skill === 'short_film' ? 'project-skill-film' : 'project-skill-music'}`}>
@@ -391,11 +392,11 @@ export function ProjectsPage() {
                     moved into a labelled menu so the destructive one
                     no longer sits in the same row as the harmless
                     ones and every entry carries its own name. */}
-                <button disabled={busy !== null} onClick={() => void open(workspace.name, 'director')} title="Open Director" aria-label={`Open ${workspace.name} in Director`} className="project-open-icon">
+                <button aria-disabled={busy !== null} onClick={() => void open(workspace.name, 'director')} title="Open Director" aria-label={`Open ${workspace.name} in Director`} className="project-open-icon">
                   {busy === workspace.name ? <Loader2 size={15} className="animate-spin" /> : <Clapperboard size={15} />}
                 </button>
-                <button disabled={busy !== null} onClick={() => void open(workspace.name, 'editor')} title={`Edit ${workspace.name}`} aria-label={`Edit ${workspace.name}`} className="shell-icon-button"><Film size={15} /></button>
-                <button disabled={busy !== null} onClick={() => void open(workspace.name, 'medias')} title={`Browse ${workspace.name}`} aria-label={`Browse ${workspace.name}`} className="shell-icon-button"><Images size={15} /></button>
+                <button aria-disabled={busy !== null} onClick={() => void open(workspace.name, 'editor')} title={`Edit ${workspace.name}`} aria-label={`Edit ${workspace.name}`} className="shell-icon-button aria-disabled:opacity-40"><Film size={15} /></button>
+                <button aria-disabled={busy !== null} onClick={() => void open(workspace.name, 'medias')} title={`Browse ${workspace.name}`} aria-label={`Browse ${workspace.name}`} className="shell-icon-button aria-disabled:opacity-40"><Images size={15} /></button>
                 <span className="relative ml-auto">
                   <ActionMenu
                     disabled={busy !== null}

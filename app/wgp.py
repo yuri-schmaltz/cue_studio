@@ -6402,28 +6402,48 @@ def concatenate_multi_clip_videos(
     profile="multiclip",
     expected_frames=None,
     expected_fps=None,
+    require_audio=False,
+    before_publish=None,
     receipt_path=None,
     keep_failed=True,
+    raise_on_error=False,
+    clip_frame_targets=None,
 ):
     """Join into a temporary file and publish only a validated complete video."""
     from services.media_publication import publish_video, validation_receipt_path
     resolved_receipt = receipt_path if receipt_path is not None else validation_receipt_path(output_path)
     try:
+        if clip_frame_targets is not None:
+            if not (
+                audio_path and expected_fps and len(clip_frame_targets) == len(clip_paths)
+                and all(type(frames) is int and frames > 0 for frames in clip_frame_targets)
+            ):
+                raise ValueError("Scene-timed assembly requires a soundtrack, FPS and one frame target per clip.")
+            expected_frames = sum(clip_frame_targets)
+            video_duration_sec = expected_frames / expected_fps
+            audio_duration_sec = video_duration_sec
+            require_audio = True
+            profile = "scene_timed_master"
         return publish_video(
             output_path,
             lambda temporary: _concatenate_multi_clip_videos_unpublished(
                 clip_paths, temporary, audio_path, audio_start_sec,
                 abort_callback, pad_audio, audio_duration_sec, video_duration_sec,
+                clip_frame_targets=clip_frame_targets, expected_fps=expected_fps,
             ),
             cancelled=abort_callback,
+            before_publish=before_publish,
             profile=profile,
             expected_frames=expected_frames,
             expected_fps=expected_fps,
             expected_duration_sec=video_duration_sec,
+            require_audio=require_audio,
             receipt_path=resolved_receipt,
             keep_failed=keep_failed,
         )
     except Exception as exc:
+        if raise_on_error:
+            raise
         print(f"[Multi-Clip] Video was not published: {exc}")
         return False
 
@@ -6431,7 +6451,7 @@ def concatenate_multi_clip_videos(
 def _concatenate_multi_clip_videos_unpublished(
     clip_paths, output_path, audio_path=None, audio_start_sec=0.0,
     abort_callback=None, pad_audio=False, audio_duration_sec=None,
-    video_duration_sec=None,
+    video_duration_sec=None, *, clip_frame_targets=None, expected_fps=None,
 ):
     """Concatenate video clips into one video, optionally adding a full audio track.
 
@@ -6440,10 +6460,9 @@ def _concatenate_multi_clip_videos_unpublished(
     codec, timebase, and resolution mismatches that cause the concat demuxer
     to silently drop clips. ``audio_start_sec`` identifies the source-track
     timestamp represented by the joined video's first frame. ``pad_audio``
-    extends a marginally short source track with silence. When padding is
-    requested, ``audio_duration_sec`` must identify the exact finite video
-    duration; bounding ``apad`` prevents its infinite stream from filling
-    ffmpeg's filter buffers before the concat video is flushed.
+    extends a marginally short source track with silence. Bound the soundtrack
+    to the video timeline even without padding. FFmpeg's ``-shortest`` alone
+    can leave extra audio packets when the video encoder buffers frames.
     """
     import subprocess
     import math
@@ -6473,6 +6492,19 @@ def _concatenate_multi_clip_videos_unpublished(
         return False
 
     n = len(valid_paths)
+    if clip_frame_targets is not None:
+        from services.media_publication import probe_media_metrics
+
+        for index, (path, frames) in enumerate(zip(valid_paths, clip_frame_targets), start=1):
+            if abort_callback and abort_callback():
+                return False
+            video = probe_media_metrics(path, count_frames=False).get("video") or {}
+            clip_fps = video.get("fps")
+            if not clip_fps or not math.isclose(clip_fps, expected_fps, rel_tol=1e-4):
+                raise ValueError(f"Clip {index} does not match the scene-timed master FPS.")
+            available = video.get("nb_frames") or round((video.get("duration") or 0) * clip_fps)
+            if available < frames:
+                raise ValueError(f"Clip {index} has {available} frames but its scene timing requires {frames}.")
 
     try:
         audio_start_sec = float(audio_start_sec or 0)
@@ -6492,12 +6524,6 @@ def _concatenate_multi_clip_videos_unpublished(
         )
     ):
         audio_duration_sec = None
-    if pad_audio and audio_duration_sec is None:
-        print(
-            "[Multi-Clip] WARNING: finite audio duration was not supplied; "
-            "source-audio padding is disabled."
-        )
-        pad_audio = False
     try:
         video_duration_sec = float(video_duration_sec)
     except (TypeError, ValueError):
@@ -6510,6 +6536,24 @@ def _concatenate_multi_clip_videos_unpublished(
         )
     ):
         video_duration_sec = None
+
+    if audio_path and audio_duration_sec is None:
+        audio_duration_sec = video_duration_sec
+        if audio_duration_sec is None:
+            from services.media_publication import probe_media_metrics
+
+            try:
+                durations = [
+                    (probe_media_metrics(path, count_frames=False).get("video") or {}).get("duration")
+                    for path in valid_paths
+                ]
+                if all(value and math.isfinite(value) and value > 0 for value in durations):
+                    audio_duration_sec = sum(durations)
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                print(f"[Multi-Clip] Could not measure a finite soundtrack duration: {error}")
+    if pad_audio and audio_duration_sec is None:
+        print("[Multi-Clip] Source-audio padding requires a finite video duration")
+        pad_audio = False
 
     # Check if clips have embedded audio (e.g., LTX-2.3 generated video+audio)
     clips_have_audio = False
@@ -6570,6 +6614,7 @@ def _concatenate_multi_clip_videos_unpublished(
         cmd += ["-i", os.path.abspath(audio_path).replace("\\", "/")]
 
     # Build filter_complex string
+    filter_external_audio = bool(audio_path and (audio_start_sec > 0 or audio_duration_sec is not None))
     if use_clip_audio:
         # Concat both video and audio streams from each clip
         filter_inputs = "".join(f"[{i}:v][{i}:a]" for i in range(n))
@@ -6586,14 +6631,21 @@ def _concatenate_multi_clip_videos_unpublished(
         cmd += ["-c:a", "aac"]
     else:
         filter_inputs = "".join(f"[{i}:v]" for i in range(n))
-        if video_duration_sec is not None:
+        if clip_frame_targets is not None:
+            trim_clips = "".join(
+                f"[{i}:v]trim=end_frame={frames},setpts=PTS-STARTPTS[clip{i}];"
+                for i, frames in enumerate(clip_frame_targets)
+            )
+            trim_outputs = "".join(f"[clip{i}]" for i in range(n))
+            filter_str = f"{trim_clips}{trim_outputs}concat=n={n}:v=1:a=0[outv]"
+        elif video_duration_sec is not None:
             filter_str = (
                 f"{filter_inputs}concat=n={n}:v=1:a=0[joinedv];"
                 f"[joinedv]trim=duration={video_duration_sec:.6f},setpts=PTS-STARTPTS[outv]"
             )
         else:
             filter_str = f"{filter_inputs}concat=n={n}:v=1:a=0[outv]"
-        if audio_path and (audio_start_sec > 0 or pad_audio):
+        if filter_external_audio:
             audio_filters = []
             if audio_start_sec > 0:
                 audio_filters.append(
@@ -6602,6 +6654,7 @@ def _concatenate_multi_clip_videos_unpublished(
             audio_filters.append("asetpts=PTS-STARTPTS")
             if pad_audio:
                 audio_filters.append("apad")
+            if audio_duration_sec is not None:
                 audio_filters.append(
                     f"atrim=duration={audio_duration_sec:.6f}"
                 )
@@ -6617,11 +6670,7 @@ def _concatenate_multi_clip_videos_unpublished(
         # Keep one pristine continuous soundtrack, but trim any leading time
         # omitted by the Director plan. This avoids both lip-sync offset and
         # the audible boundary blips caused by concatenating native clip audio.
-        audio_map = (
-            "[outa]"
-            if audio_start_sec > 0 or pad_audio
-            else f"{n}:a:0"
-        )
+        audio_map = "[outa]" if filter_external_audio else f"{n}:a:0"
         cmd += ["-map", audio_map]
         cmd += ["-c:a", "aac", "-shortest"]
 
@@ -10161,6 +10210,9 @@ def generate_video(
                         target_total_frames = int(
                             multi_clip_info.get("target_total_frames", 0) or 0
                         )
+                        clip_frame_targets = multi_clip_info.get("clip_frame_targets")
+                        if clip_frame_targets is not None:
+                            target_total_frames = sum(clip_frame_targets)
                         target_duration_sec = None
                         target_fps = float(model_def.get("fps") or fps or 24)
                         if target_total_frames > 0:
@@ -10174,6 +10226,7 @@ def generate_video(
                             profile="multiclip",
                             expected_frames=target_total_frames if target_total_frames > 0 else None,
                             expected_fps=target_fps,
+                            clip_frame_targets=clip_frame_targets,
                         ):
                             print(f"[Multi-Clip] Concatenated video saved: {concat_path}")
                             with lock:

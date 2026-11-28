@@ -5,13 +5,21 @@ on:
   pull_request:
     branches: [main, dev]
   workflow_dispatch:
+    inputs:
+      previous_desktop_run_id:
+        description: Successful desktop run whose Debian package will be used for upgrade and rollback
+        type: string
+        required: false
 permissions:
+  actions: read
   contents: read
 jobs:
   desktop:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
+      - name: Set desktop diagnostic path
+        run: printf 'CUE_DESKTOP_SMOKE_ARTIFACTS=%s/desktop-smoke-artifacts\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -28,6 +36,7 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install 1.99.1 --profile minimal
       - name: Desktop build and unit tests
+        id: desktop_build
         working-directory: ui
         run: |
           npm ci
@@ -36,23 +45,28 @@ jobs:
           cargo test --manifest-path src-tauri/Cargo.toml --no-default-features
           npm run desktop:build
       - name: WebDriver
+        id: webdriver
         run: cargo +1.99.1 install tauri-driver --version 2.1.0 --locked
+      - name: Install candidate Debian package
+        id: deb_install
+        run: sudo apt-get install -y ./ui/src-tauri/target/release/bundle/deb/*.deb
       - name: Check installed Debian first-use screen
         env:
           CUE_DESKTOP_BINARY: /usr/bin/cue-studio-desktop
           CUE_DESKTOP_EXPECT_SETUP: '1'
           TAURI_DRIVER: /home/runner/.cargo/bin/tauri-driver
           WEBKIT_WEBDRIVER: /usr/bin/WebKitWebDriver
-        run: |
-          sudo apt-get install -y ./ui/src-tauri/target/release/bundle/deb/*.deb
-          xvfb-run -a dbus-run-session -- python scripts/desktop-smoke.py
+        run: xvfb-run -a dbus-run-session -- python scripts/desktop-smoke.py
       - name: Locked CPU runtime installation
+        id: runtime
+        if: ${{ !cancelled() && steps.deb_install.outcome == 'success' }}
         run: |
           python app/runtime_bootstrap.py --app-dir /usr/lib/Cue\ Studio/runtime/app --runtime-dir "$RUNNER_TEMP/cue-data/runtime" --profile E0
           "$RUNNER_TEMP/cue-data/runtime/env/bin/python" scripts/verify_runtime_locks.py
-          mkdir -p "$RUNNER_TEMP/cue-data/projects"
-          ffmpeg -v error -f lavfi -i testsrc2=size=64x64:rate=24 -f lavfi -i sine=frequency=440:sample_rate=44100 -t 1 -pix_fmt yuv420p -c:v libx264 -c:a aac -shortest "$RUNNER_TEMP/cue-data/projects/desktop-smoke.mp4"
+          mkdir -p "$RUNNER_TEMP/cue-data/projects/desktop-smoke"
+          ffmpeg -v error -f lavfi -i testsrc2=size=64x64:rate=24 -f lavfi -i sine=frequency=440:sample_rate=44100 -t 1 -pix_fmt yuv420p -c:v libx264 -c:a aac -shortest "$RUNNER_TEMP/cue-data/projects/desktop-smoke/desktop-smoke.mp4"
       - name: Installed runtime desktop smoke
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         env:
           CUE_DESKTOP_BINARY: /usr/bin/cue-studio-desktop
           TAURI_DRIVER: /home/runner/.cargo/bin/tauri-driver
@@ -60,9 +74,12 @@ jobs:
           CUE_DESKTOP_MANAGED_DATA: ${{ runner.temp }}/cue-data
           CUE_DESKTOP_TEST_SINGLE_INSTANCE: '1'
           CUE_DESKTOP_TEST_NAVIGATION: '1'
+          CUE_DESKTOP_EXPECT_PROJECT: desktop-smoke
           CUE_DESKTOP_MEDIA_FILENAME: desktop-smoke.mp4
+          CUE_DESKTOP_TEST_EXPORT: '1'
         run: xvfb-run -a dbus-run-session -- python scripts/desktop-smoke.py
       - name: AppImage first-use smoke
+        if: ${{ !cancelled() && steps.desktop_build.outcome == 'success' && steps.webdriver.outcome == 'success' }}
         env:
           CUE_DESKTOP_EXPECT_SETUP: '1'
           APPIMAGE_EXTRACT_AND_RUN: '1'
@@ -71,6 +88,7 @@ jobs:
         run: |
           CUE_DESKTOP_BINARY="$(find "$PWD/ui/src-tauri/target/release/bundle/appimage" -maxdepth 1 -name '*.AppImage' -print -quit)" xvfb-run -a dbus-run-session -- python scripts/desktop-smoke.py
       - name: AppImage installed runtime smoke
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
           TAURI_DRIVER: /home/runner/.cargo/bin/tauri-driver
@@ -78,9 +96,85 @@ jobs:
           CUE_DESKTOP_MANAGED_DATA: ${{ runner.temp }}/cue-data
           CUE_DESKTOP_TEST_SINGLE_INSTANCE: '1'
           CUE_DESKTOP_TEST_NAVIGATION: '1'
+          CUE_DESKTOP_EXPECT_PROJECT: desktop-smoke
           CUE_DESKTOP_MEDIA_FILENAME: desktop-smoke.mp4
+          CUE_DESKTOP_TEST_EXPORT: '1'
         run: |
           CUE_DESKTOP_BINARY="$(find "$PWD/ui/src-tauri/target/release/bundle/appimage" -maxdepth 1 -name '*.AppImage' -print -quit)" xvfb-run -a dbus-run-session -- python scripts/desktop-smoke.py
+      - name: Stage the previous desktop release
+        id: previous_release
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.previous_desktop_run_id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE_RUN_ID: ${{ inputs.previous_desktop_run_id }}
+        run: |
+          [[ "$BASELINE_RUN_ID" =~ ^[0-9]+$ ]]
+          baseline="$RUNNER_TEMP/previous-desktop-release"
+          mkdir -p "$baseline" "$CUE_DESKTOP_SMOKE_ARTIFACTS"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BASELINE_RUN_ID" > "$baseline/run.json"
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg candidate "$GITHUB_SHA" '
+            .conclusion == "success" and .path == ".github/workflows/desktop.yml"
+            and .head_repository.full_name == $repo and .head_sha != $candidate
+            and (.head_branch == "main" or .head_branch == "dev")
+            and (.event == "push" or .event == "workflow_dispatch")
+          ' "$baseline/run.json" >/dev/null
+          gh run download "$BASELINE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name cue-studio-linux --dir "$baseline/packages"
+          gh run download "$BASELINE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name desktop-smoke-diagnostics --dir "$baseline/diagnostics"
+          previous_commit=$(jq -er '.head_sha' "$baseline/run.json")
+          [[ $(<"$baseline/diagnostics/source-commit.txt") == "$previous_commit" ]]
+          mapfile -d '' -t debs < <(find "$baseline/packages" -type f -name '*.deb' -print0)
+          [[ ${#debs[@]} == 1 ]]
+          filename=${debs[0]##*/}
+          digest=$(awk -v name="$filename" '
+            substr($0, 67) == "ui/src-tauri/target/release/bundle/deb/" name {print $1}
+          ' "$baseline/diagnostics/sha256sums.txt")
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$digest" "${debs[0]}" | sha256sum --check --status
+          dpkg-deb -x "${debs[0]}" "$baseline/extracted"
+          previous_app="$baseline/extracted/usr/lib/Cue Studio/runtime/app"
+          previous_binary="$baseline/extracted/usr/bin/cue-studio-desktop"
+          test -f "$previous_app/runtime-code-manifest.json"
+          test -x "$previous_binary"
+          printf 'app=%s\nbinary=%s\n' "$previous_app" "$previous_binary" >> "$GITHUB_OUTPUT"
+          jq -n --arg run "$BASELINE_RUN_ID" --arg commit "$previous_commit" --arg sha256 "$digest" \
+            '{run_id: $run, source_commit: $commit, deb_sha256: $sha256}' > "$CUE_DESKTOP_SMOKE_ARTIFACTS/previous-desktop-release.json"
+      - name: Verify source upgrade with the Debian package
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && steps.previous_release.outcome != 'failure' }}
+        env:
+          PREVIOUS_APP: ${{ steps.previous_release.outputs.app }}
+        run: |
+          previous_args=()
+          if [[ -n "$PREVIOUS_APP" ]]; then previous_args=(--previous-app "$PREVIOUS_APP"); fi
+          xvfb-run -a dbus-run-session -- python scripts/check_desktop_upgrade.py /usr/bin/cue-studio-desktop --managed-runtime "$RUNNER_TEMP/cue-data/runtime" --artifacts "$CUE_DESKTOP_SMOKE_ARTIFACTS/upgrade-deb" "${previous_args[@]}"
+      - name: Verify source upgrade with the AppImage
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && steps.previous_release.outcome != 'failure' }}
+        env:
+          PREVIOUS_APP: ${{ steps.previous_release.outputs.app }}
+        run: |
+          appimage="$(find "$PWD/ui/src-tauri/target/release/bundle/appimage" -maxdepth 1 -name '*.AppImage' -print -quit)"
+          previous_args=()
+          if [[ -n "$PREVIOUS_APP" ]]; then previous_args=(--previous-app "$PREVIOUS_APP"); fi
+          xvfb-run -a dbus-run-session -- python scripts/check_desktop_upgrade.py "$appimage" --managed-runtime "$RUNNER_TEMP/cue-data/runtime" --artifacts "$CUE_DESKTOP_SMOKE_ARTIFACTS/upgrade-appimage" "${previous_args[@]}"
+      - name: Verify rollback to the previous Debian package
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' && steps.previous_release.outcome == 'success' }}
+        env:
+          PREVIOUS_APP: ${{ steps.previous_release.outputs.app }}
+          PREVIOUS_BINARY: ${{ steps.previous_release.outputs.binary }}
+        run: |
+          xvfb-run -a dbus-run-session -- python scripts/check_desktop_upgrade.py "$PREVIOUS_BINARY" --managed-runtime "$RUNNER_TEMP/cue-data/runtime" \
+            --previous-app '/usr/lib/Cue Studio/runtime/app' --expected-app "$PREVIOUS_APP" --artifacts "$CUE_DESKTOP_SMOKE_ARTIFACTS/rollback-deb"
+      - name: Record release provenance
+        if: ${{ !cancelled() && steps.desktop_build.outcome == 'success' }}
+        run: |
+          mkdir -p "$CUE_DESKTOP_SMOKE_ARTIFACTS"
+          git rev-parse HEAD > "$CUE_DESKTOP_SMOKE_ARTIFACTS/source-commit.txt"
+          sha256sum app/runtime_manifest.json app/locks/*.txt ui/src-tauri/target/release/bundle/deb/*.deb ui/src-tauri/target/release/bundle/appimage/*.AppImage > "$CUE_DESKTOP_SMOKE_ARTIFACTS/sha256sums.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-smoke-diagnostics
+          path: ${{ runner.temp }}/desktop-smoke-artifacts
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: cue-studio-linux

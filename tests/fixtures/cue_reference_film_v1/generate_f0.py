@@ -63,9 +63,10 @@ def make_shot_clip(shot_id: str, out: Path) -> None:
         f"color=white@0.7:t=fill"
     )
     sh([
-        "ffmpeg", "-y",
+        "ffmpeg", "-y", "-filter_threads", "1",
         "-f", "lavfi", "-i", filter_graph,
         "-frames:v", str(n_frames),
+        "-c:v", "libx264", "-preset", "veryfast", "-threads:v", "2",
         "-pix_fmt", "yuv420p",
         str(out),
     ])
@@ -120,22 +121,20 @@ def make_audio_master(out: Path) -> None:
 
 def assemble_master(video_clips: list[Path], audio: Path, out: Path) -> None:
     """Concatena clips de vídeo e adiciona áudio. Exporta master H.264/AAC."""
-    # Lista de concatenação.
-    concat_list = FIXTURE_DIR / "_f0_concat.txt"
-    with open(concat_list, "w") as f:
-        for c in video_clips:
-            f.write(f"file '{c}'\n")
-
-    sh([
-        "ffmpeg", "-y",
-        "-f", "concat", "-safe", "0", "-i", str(concat_list),
-        "-i", str(audio),
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(FPS),
-        "-c:a", "aac", "-ar", str(SAMPLE_RATE), "-ac", "2",
-        "-shortest",
-        str(out),
-    ])
-    concat_list.unlink(missing_ok=True)
+    concat_list = out.with_suffix(".ffconcat")
+    concat_list.write_text("".join(f"file '{clip.name}'\n" for clip in video_clips), encoding="utf-8")
+    try:
+        # Os clipes já usam o mesmo codec, resolução e FPS.
+        sh([
+            "ffmpeg", "-y",
+            "-f", "concat", "-i", str(concat_list), "-i", str(audio),
+            "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+            "-c:a", "aac", "-ar", str(SAMPLE_RATE), "-ac", "2",
+            "-shortest",
+            str(out),
+        ])
+    finally:
+        concat_list.unlink(missing_ok=True)
 
 
 def probe(path: Path) -> dict:

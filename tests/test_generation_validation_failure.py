@@ -42,6 +42,37 @@ def test_unsuccessful_task_cannot_complete_job(tmp_path, monkeypatch, finalize, 
     assert not list(Path(tmp_path).glob('*.mp4'))
 
 
+def test_locked_music_worker_advances_audio_on_editorial_cuts(tmp_path, monkeypatch):
+    import launch
+
+    job_id = 'editorial-audio-offsets'
+    job = {'id': job_id, 'status': 'queued', 'out_dir': str(tmp_path), 'params': {
+        'model_type': 'timing-fixture', 'generation_mode': 'video',
+        'multi_prompts_gen_type': 3, 'prompt': 'first\n---CLIP_BOUNDARY---\nsecond',
+        'per_clip_frames': [81, 81], '_director_master_clip_frames': [75, 75],
+        'audio_frame_offset': 3100, 'multi_clip_audio_start_sec': 124,
+    }}
+    monkeypatch.setattr(launch, '_jobs', {job_id: job})
+    monkeypatch.setattr(launch, '_apply_per_job_coefficient', lambda job: None)
+    monkeypatch.setattr(launch, '_restore_base_coefficient', lambda: None)
+    monkeypatch.setattr(launch, '_apply_deferred_generation_preparation', lambda job: None)
+    monkeypatch.setattr(launch, '_apply_deferred_prompt_enhancement', lambda *a: None)
+    monkeypatch.setattr(launch, '_ensure_managed_loras_present', lambda *a, **kw: None)
+    monkeypatch.setattr(launch.wgp, 'get_model_def', lambda *_: {})
+    monkeypatch.setattr(launch.wgp, 'get_model_min_frames_and_step', lambda _: (9, 8, 8))
+    submitted = []
+
+    def capture_manifest(manifest, *_):
+        submitted.extend(entry['params'] for entry in manifest)
+        return [], 'Stopped after building the worker manifest'
+
+    monkeypatch.setattr(launch.wgp, '_parse_task_manifest', capture_manifest)
+    assert launch._run_generation(job_id) is False
+    assert [shot['video_length'] for shot in submitted] == [81, 81]
+    assert [shot['audio_frame_offset'] for shot in submitted] == [3100, 3175]
+    assert all(shot['multi_clip_info']['clip_frame_targets'] == [75, 75] for shot in submitted)
+
+
 @pytest.mark.parametrize('kind', ['missing', 'corrupt'])
 def test_sfx_invalid_guide_never_falls_back_to_text_only(tmp_path, monkeypatch, kind):
     import launch

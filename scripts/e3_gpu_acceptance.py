@@ -10,17 +10,19 @@ Executes E1/E2/E3 integrated acceptance on an isolated desktop worker:
      followed by E1/F1 selective repair preview & repair (only stale/missing
      clip 2 regenerated, clips 1 & 3 reused, master rejoined).
 
-Writes measured evidence to ``docs/E3_GPU_ACCEPTANCE_2026-11-16.json`` (or --out).
+Writes measured evidence to a new receipt path supplied with --out.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -38,7 +40,6 @@ from services.e0_baseline import (  # noqa: E402
     build_e0_receipt,
     metric_measured,
     metric_missing,
-    write_e0_receipt,
 )
 
 
@@ -126,6 +127,24 @@ def _read_validation_receipt(mp4_path: Path) -> dict | None:
     return json.loads(rpath.read_text(encoding="utf-8"))
 
 
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _write_new_receipt(path: Path, receipt: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent) as temporary:
+        json.dump(receipt, temporary, ensure_ascii=False, indent=2)
+        temporary.write("\n")
+        temporary.flush()
+        os.fsync(temporary.fileno())
+        os.link(temporary.name, path)
+
+
 def _run_pipeline_to_completion(
     base: str,
     token: str,
@@ -177,8 +196,10 @@ def _run_pipeline_to_completion(
 
 
 def run_acceptance(out_path: Path) -> dict:
+    if out_path.exists() or out_path.is_symlink():
+        raise FileExistsError(f"Receipt already exists: {out_path}")
     batch_stamp = time.strftime("%Y%m%d-%H%M%S")
-    data_dir = ROOT / "app/.cache" / f"e3-gpu-{batch_stamp}"
+    data_dir = ROOT / "app/.cache" / f"e3-gpu-{batch_stamp}-{uuid.uuid4().hex[:8]}"
     data_dir.mkdir(parents=True, exist_ok=True)
     (data_dir / "config").mkdir(exist_ok=True)
     config = {
@@ -297,7 +318,7 @@ def run_acceptance(out_path: Path) -> dict:
         val_3s = _read_validation_receipt(mp4s_3s[0])
         assert val_3s and val_3s.get("passed") is True, f"3s validation receipt missing/failed: {val_3s}"
         planned_3s = int((state_3s.get("planned_clips") or [{}])[0].get("duration_frames") or 73)
-        assert probe_3s["video_frames"] == planned_3s, (
+        assert probe_3s["video_frames"] == planned_3s == 73, (
             f"Expected {planned_3s} delivered frames, got {probe_3s['video_frames']}"
         )
         lifecycle_after_3s = _http_json(base, "/api/v1/system/vram-lifecycle", token)
@@ -359,11 +380,12 @@ def run_acceptance(out_path: Path) -> dict:
         saved_3c_before = _http_json(base, f"/api/v1/director/pipelines/{pid_3c}", token)
         clips_before = saved_3c_before.get("clips") or []
         n_clips = len(clips_before)
-        assert n_clips >= 2, f"Expected >= 2 clips for multi-clip validation, got {n_clips}"
+        assert n_clips == 3, f"Expected 3 clips for multi-clip validation, got {n_clips}"
 
         proj_3c_dir = data_dir / "projects" / "e3-gpu-3clip"
         clip_files_before = {}
         clip_mtimes_before = {}
+        clip_hashes_before = {}
         clip_receipts_before = {}
         clip_probes_before = {}
         for idx, c in enumerate(clips_before):
@@ -373,6 +395,7 @@ def run_acceptance(out_path: Path) -> dict:
             fpath = matches[0]
             clip_files_before[idx] = fpath
             clip_mtimes_before[idx] = fpath.stat().st_mtime_ns
+            clip_hashes_before[idx] = _sha256(fpath)
             r = _read_validation_receipt(fpath)
             assert r and r.get("passed") is True, f"Clip {idx} validation failed: {r}"
             clip_receipts_before[idx] = r
@@ -384,6 +407,8 @@ def run_acceptance(out_path: Path) -> dict:
         master_val_before = _read_validation_receipt(master_before_path)
         assert master_val_before and master_val_before.get("passed") is True
         master_probe_before = _ffprobe_exact_frames(master_before_path)
+        master_before_hash = _sha256(master_before_path)
+        assert master_probe_before["video_frames"] == 291, master_probe_before
 
         # Selective repair verification: unlink clip 2 (index 1) and run preview -> repair
         expected_reused = [i for i in range(n_clips) if i != 1]
@@ -417,6 +442,7 @@ def run_acceptance(out_path: Path) -> dict:
         for keep_idx in expected_reused:
             assert clips_after[keep_idx]["video_filename"] == clip_files_before[keep_idx].name
             assert clip_files_before[keep_idx].stat().st_mtime_ns == clip_mtimes_before[keep_idx]
+            assert _sha256(clip_files_before[keep_idx]) == clip_hashes_before[keep_idx]
         assert clips_after[1]["video_filename"] != clip_files_before[1].name
         repaired_clip1_path = [p for p in proj_3c_dir.rglob(clips_after[1]["video_filename"]) if p.is_file()][0]
         repaired_clip1_val = _read_validation_receipt(repaired_clip1_path)
@@ -427,12 +453,15 @@ def run_acceptance(out_path: Path) -> dict:
         master_val_after = _read_validation_receipt(master_after_path)
         assert master_val_after and master_val_after.get("passed") is True
         master_probe_after = _ffprobe_exact_frames(master_after_path)
+        assert master_after != master_before and _sha256(master_before_path) == master_before_hash
+        assert master_probe_after["video_frames"] == 291, master_probe_after
 
         lifecycle_final = _http_json(base, "/api/v1/system/vram-lifecycle", token)
 
         receipt = build_e0_receipt(
             repo_root=ROOT,
             mode="e3_gpu_acceptance",
+            stage="E3",
             checkpoints={},
             scenarios={
                 "brief_narrative_3s_gpu": {
@@ -476,6 +505,7 @@ def run_acceptance(out_path: Path) -> dict:
                     "clips_initial": {
                         str(idx): {
                             "file": clip_files_before[idx].name,
+                            "sha256": clip_hashes_before[idx],
                             "probe": clip_probes_before[idx],
                             "validation_passed": clip_receipts_before[idx]["passed"],
                         }
@@ -483,6 +513,7 @@ def run_acceptance(out_path: Path) -> dict:
                     },
                     "master_initial": {
                         "file": master_before,
+                        "sha256": master_before_hash,
                         "probe": master_probe_before,
                         "validation_receipt": master_val_before,
                     },
@@ -491,9 +522,11 @@ def run_acceptance(out_path: Path) -> dict:
                         "reused_clip_indices": expected_reused,
                         "regenerated_clip_indices": [1],
                         "reused_clip_files_mtime_unchanged": True,
+                        "reused_clip_files_sha256_unchanged": True,
                         "repaired_clip1_file": repaired_clip1_path.name,
                         "repaired_clip1_validation_passed": repaired_clip1_val["passed"],
                         "master_repaired_file": master_after,
+                        "master_repaired_sha256": _sha256(master_after_path),
                         "master_repaired_probe": master_probe_after,
                         "master_repaired_validation_receipt": master_val_after,
                     },
@@ -501,7 +534,11 @@ def run_acceptance(out_path: Path) -> dict:
                 },
             },
         )
-        write_e0_receipt(out_path, receipt)
+        receipt["environment"]["runtime_locks"] = {
+            code: _sha256(ROOT / "app" / lock["path"])
+            for code, lock in json.loads((ROOT / "app/runtime_manifest.json").read_text())["locks"].items()
+        }
+        _write_new_receipt(out_path, receipt)
         return receipt
     finally:
         stop_monitor.set()
@@ -521,10 +558,12 @@ def main() -> int:
     parser.add_argument(
         "--out",
         type=Path,
-        default=ROOT / "docs/E3_GPU_ACCEPTANCE_2026-11-16.json",
+        required=True,
     )
     args = parser.parse_args()
-    receipt = run_acceptance(args.out.resolve())
+    if args.out.exists() or args.out.is_symlink():
+        parser.error(f"Receipt already exists: {args.out}")
+    receipt = run_acceptance(args.out.absolute())
     print(f"E3 GPU acceptance receipt written to {args.out}")
     print(json.dumps({
         "3s_plan_ms": receipt["scenarios"]["brief_narrative_3s_gpu"]["metrics"]["planning_ms"],

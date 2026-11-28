@@ -5,6 +5,12 @@ from pathlib import Path
 
 
 def validate_director_inputs(params: dict) -> None:
+    if params.get("lock_scene_timing") is True and not (
+        params.get("pipeline_type", "music_video") == "music_video"
+        and params.get("seamless") is False
+        and params.get("audio_path")
+    ):
+        raise ValueError("Locked scene timing requires a music video with separate clips and a source soundtrack.")
     paths = []
     for key in ('audio_path', 'audio_vocals_path', 'reference_image_path', 'voice_reference'):
         if params.get(key):

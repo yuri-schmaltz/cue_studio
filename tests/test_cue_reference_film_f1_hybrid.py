@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -26,7 +27,7 @@ SHOTS = json.loads((FIXTURE_DIR / "shots.json").read_text()) if (FIXTURE_DIR / "
 
 def _run_f0() -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["python", str(F0_GENERATOR)], capture_output=True, text=True, timeout=300
+        [sys.executable, str(F0_GENERATOR)], capture_output=True, text=True, timeout=300
     )
 
 
