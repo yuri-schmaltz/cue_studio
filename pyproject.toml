@@ -35,16 +35,20 @@ classifiers = [
     "Topic :: Multimedia :: Graphics",
 ]
 
+# The CLI imports Click at module scope, so the wheel has to declare it —
+# without this, an installed `cue-studio` died with ModuleNotFoundError
+# before printing anything.
+dependencies = ["click>=8.1"]
+
 # The cue-studio console script is the only entry point declared here.
-# It points at the cli package (cli/__init__.py)
-# instead of app.cli directly, because pip-generated console scripts
-# do `from <module> import <attr>` and `app.cli` isn't importable
-# without the repo root on sys.path. cli adds the repo
-# root to sys.path and then delegates to app.cli.main.
-# See cli/__init__.py for the rationale.
+# It points at app.cli, which the wheel ships as a module of the `app`
+# namespace package — so the console script works outside a checkout,
+# where `from cli import main` used to die with ModuleNotFoundError:
+# No module named 'app'. The `cli/` package stays in the repo for
+# `python -m cli` in a checkout and is not packaged.
 [project.scripts]
-cue-studio = "cli:main"
-cue = "cli:main"
+cue-studio = "app.cli:main"
+cue = "app.cli:main"
 
 # Cue Studio is a fork of Blizaine/Maestro and inherits the upstream
 # WanGP Non-Commercial Evaluation License 1.1. Commercial use of the
@@ -62,14 +66,14 @@ cue = "cli:main"
 yaml = ["PyYAML>=6.0"]
 
 [tool.setuptools]
-# cli is the pip console-script shim — a tiny package at
-# the repo root whose __init__.py adds the repo to sys.path and
-# delegates to app.cli. We list it as a static package here because
-# py_modules is not allowed in static tool.setuptools config in
-# newer setuptools. We deliberately do NOT add app/ to the package
-# list: it contains 15k+ LOC of model code, vendored code, and is
-# mixed license.
-packages = ["cli"]
+# The wheel ships the CLI and nothing else of the app: app/cli.py as a
+# module, plus app/services/style_bible/ as a leaf package (it is
+# stdlib-only and is the only app service the CLI needs). `app` and
+# `app.services` resolve as namespace packages in site-packages.
+# We deliberately do NOT add app/ itself: it contains 15k+ LOC of model
+# code, vendored code, and is mixed license.
+packages = ["app.services.style_bible"]
+py-modules = ["app.cli"]
 
 # Default suite excludes browser and smoke tests. Opt in with -m browser / -m smoke.
 [tool.pytest.ini_options]

@@ -1,5 +1,11 @@
 # Cue Studio Changelog
 
+- 05/12 (P1·4, CLI no wheel): `cue-studio` e `cue` agora funcionam fora do checkout. O wheel declarava só o pacote `cli`, que importava `app.cli`, e não declarava dependência alguma: instalado em venv vazio, `import click` falhava e, com o Click instalado à parte, os dois aliases morriam com `ModuleNotFoundError: No module named 'app'`. Os testes de CLI não pegavam isso porque rodavam in-process, dentro do checkout.
+  - `pyproject.toml` passou a declarar `click>=8.1`, a embarcar `app/cli.py` (via `py-modules`) e a folha `app/services/style_bible/`, e os entry points apontam para `app.cli:main`. O wheel continua sem levar `app/` — 15k+ LOC de código de modelo, licença mista.
+  - Fora do checkout não existe raiz de repositório nem `VERSION`: a versão vem de `importlib.metadata`, e `APP_ROOT`/`REPO_ROOT` caem para `CUE_APP_ROOT`, `CUE_DATA_DIR` ou `~/.cue-studio` em vez de apontar para dentro do `site-packages`. O mesmo vale para o diretório de Style Bibles (`CUE_STYLE_BIBLE_DIR`).
+  - `--offline-strict` falha fechado no wheel: sem `app.services.offline_strict` ele recusa o comando em vez de prometer bloqueio de egress que não consegue aplicar.
+  - Novo `tests/test_cli_wheel.py` (marcado `smoke`) constrói o wheel de um `git archive` limpo, instala em venv vazio e roda os dois aliases fora do repositório; novo job `cli-wheel` na CI.
+
 - 05/12 (YuE na UI): o YuE não tem duração nativa e os dois knobs que a decidem (`yue_run_n_segments`, `yue_segment_duration`) estavam presos no catálogo.
   - O def do handler declara `music_segment_controls` (limites e padrões do catálogo) e o Studio passou a mostrar **Segments** e **Seconds per segment** com a duração derivada, no lugar de um slider que o pipeline ignoraria.
   - A submissão envia os dois knobs e a duração que eles produzem, em vez do `duration_seconds` inventado pelo fallback dos modelos de áudio; `Load Settings` restaura os dois.

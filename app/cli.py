@@ -28,6 +28,7 @@ Run ``cue-studio --help`` or ``cue-studio SUBCOMMAND --help`` for usage.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Optional
@@ -37,16 +38,48 @@ import click
 # Cue Studio root paths — same convention used by app/launch.py and
 # app/setup.py. We resolve them once at import time so every
 # subcommand gets the same view of "where the data lives".
-APP_ROOT = Path(__file__).resolve().parent  # .../app/
-REPO_ROOT = APP_ROOT.parent
-VERSION_FILE = REPO_ROOT / "VERSION"
+#
+# This module is also what the pip wheel ships (as `app.cli`), where
+# `app/` is a namespace package inside site-packages: there is no repo
+# root, no VERSION file and no writable app directory. CUE_APP_ROOT
+# overrides everything; a checkout resolves to its own app/; a standalone
+# install falls back to a per-user data directory instead of writing
+# into site-packages.
+def _checkout_app_root() -> Optional[Path]:
+    candidate = Path(__file__).resolve().parent
+    return candidate if (candidate / "launch.py").is_file() else None
+
+
+def _resolve_app_root() -> Path:
+    override = os.environ.get("CUE_APP_ROOT", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    checkout = _checkout_app_root()
+    if checkout is not None:
+        return checkout
+    data_dir = os.environ.get("CUE_DATA_DIR", "").strip()
+    return Path(data_dir).expanduser() if data_dir else Path.home() / ".cue-studio"
+
+
+APP_ROOT = _resolve_app_root()
+REPO_ROOT = APP_ROOT.parent if _checkout_app_root() is not None else None
+VERSION_FILE = (REPO_ROOT / "VERSION") if REPO_ROOT is not None else None
 
 
 def _read_version() -> str:
+    """Version from the installed distribution, then the repo VERSION file."""
     try:
-        return VERSION_FILE.read_text(encoding="utf-8").strip() or "0.0.0+unknown"
-    except OSError:
-        return "0.0.0+unknown"
+        from importlib.metadata import version as _distribution_version
+
+        return _distribution_version("cue-studio")
+    except Exception:  # no dist metadata (plain checkout) — fall through
+        pass
+    if VERSION_FILE is not None:
+        try:
+            return VERSION_FILE.read_text(encoding="utf-8").strip() or "0.0.0+unknown"
+        except OSError:
+            pass
+    return "0.0.0+unknown"
 
 
 # Lazy imports inside subcommand handlers — we don't want `cue-studio
@@ -69,7 +102,15 @@ def _read_version() -> str:
 def cli(offline_strict: bool) -> None:
     """Cue Studio — companion CLI for status, gallery, and Style Bible tasks."""
     if offline_strict:
-        from app.services.offline_strict import configure_offline_strict
+        try:
+            from app.services.offline_strict import configure_offline_strict
+        except ImportError as exc:
+            # Fail closed: the flag promises blocked egress, so a standalone
+            # wheel that cannot enforce it must refuse instead of ignoring it.
+            raise click.UsageError(
+                "--offline-strict requires the Cue Studio application install: "
+                f"app.services.offline_strict is not part of the CLI wheel ({exc})."
+            ) from exc
 
         configure_offline_strict(True)
         click.echo(
@@ -83,7 +124,7 @@ def status() -> None:
     """Print Cue Studio version, repo root, and a few key paths."""
     version = _read_version()
     click.echo(f"Cue Studio v{version}")
-    click.echo(f"Repo root:  {REPO_ROOT}")
+    click.echo(f"Repo root:  {REPO_ROOT if REPO_ROOT is not None else 'n/a (standalone CLI)'}")
     click.echo(f"App root:   {APP_ROOT}")
     click.echo(f"Settings:   {APP_ROOT / 'settings'}")
     click.echo(f"Outputs:    {APP_ROOT / 'outputs'}")

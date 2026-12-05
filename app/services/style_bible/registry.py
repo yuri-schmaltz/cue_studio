@@ -34,8 +34,26 @@ from .anchors import StyleBible
 # Bible directory to live INSIDE app/settings/ alongside web_push.json
 # and friends — that's `app/settings/style_bibles`, which is
 # APP_ROOT + 'settings/style_bibles' where APP_ROOT is parents[2].
+#
+# This package is also shipped in the CLI wheel, where `app/` is a
+# namespace package inside site-packages and has no launch.py. Writing
+# settings there would pollute the environment, so a standalone install
+# resolves to a per-user directory instead.
 APP_ROOT = Path(__file__).resolve().parents[2]  # .../app/services/style_bible/registry.py -> app/
-BIBLE_DEFAULT_DIR = APP_ROOT / "settings" / "style_bibles"
+
+
+def _default_bible_dir() -> Path:
+    override = os.environ.get("CUE_STYLE_BIBLE_DIR", "").strip()
+    if override:
+        return Path(override).expanduser()
+    if (APP_ROOT / "launch.py").is_file():
+        return APP_ROOT / "settings" / "style_bibles"
+    data_dir = os.environ.get("CUE_DATA_DIR", "").strip()
+    root = Path(data_dir).expanduser() if data_dir else Path.home() / ".cue-studio"
+    return root / "settings" / "style_bibles"
+
+
+BIBLE_DEFAULT_DIR = _default_bible_dir()
 
 # Format literals. ``json`` is the default and always available;
 # ``yaml`` requires PyYAML at runtime.

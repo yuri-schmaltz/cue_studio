@@ -72,6 +72,23 @@ jobs:
         # when the matching dependency is available.
         run: python -m pytest tests/ -v
 
+  cli-wheel:
+    # The console scripts used to die outside the checkout with
+    # ModuleNotFoundError: No module named 'app'. This builds the wheel from a
+    # clean archive of HEAD, installs it in an empty venv and runs both aliases
+    # from outside the repository.
+    name: CLI wheel works outside the checkout
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install build backend and pytest
+        run: python -m pip install --quiet build pytest
+      - name: Build, install and run the CLI wheel
+        run: python -m pytest tests/test_cli_wheel.py -m smoke -v
+
   smoke-import:
     # Pattern lifted from directo_studio v1.1.7 (lifted the smoke-import
     # step after a string of releases shipped through 5 quality gates
