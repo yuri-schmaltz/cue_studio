@@ -32,6 +32,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # tests/test_release_receipt_provenance.py resolves the commits
+          # cited by the receipts in docs/; a depth-1 clone cannot see them
+          # and the guard would report every historical receipt as missing.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"

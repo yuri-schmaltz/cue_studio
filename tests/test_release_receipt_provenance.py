@@ -82,6 +82,16 @@ def _commit_exists(sha: str) -> bool:
     return result.returncode == 0
 
 
+def _is_shallow_clone() -> bool:
+    result = subprocess.run(
+        ["git", "rev-parse", "--is-shallow-repository"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.strip() == "true"
+
+
 def _require_git_checkout() -> None:
     if not (REPO_ROOT / ".git").exists():
         pytest.skip("not a git checkout — commit provenance cannot be verified")
@@ -98,6 +108,12 @@ def test_receipt_commits_exist_in_the_repository(receipt: Path):
         pytest.skip(UNPUBLISHED_COMMITS[receipt.name])
 
     missing = {path: sha for path, sha in commits.items() if not _commit_exists(sha)}
+    if missing and _is_shallow_clone():
+        pytest.skip(
+            "shallow clone — the cited commits cannot be checked. CI checks out "
+            "the full history so this guard is enforced there."
+        )
+
     assert not missing, (
         f"{receipt.name} cites commits that are not in this repository: {missing}. "
         "Publish the commit, or record the receipt as unpublished evidence in "
@@ -121,6 +137,17 @@ def test_unpublished_exemptions_are_still_needed():
     assert not stale, (
         "These receipts are exempted as unpublished but no longer need it: "
         f"{stale}. Drop them from UNPUBLISHED_COMMITS so the guard covers them."
+    )
+
+
+def test_ci_checks_out_the_history_the_guard_needs():
+    """The guard is only real in CI if the job can see the whole history."""
+    workflow = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    text = workflow.read_text(encoding="utf-8")
+    assert "fetch-depth: 0" in text, (
+        "The CI checkout must use fetch-depth: 0. With the default depth of 1 "
+        "the commits cited by the receipts in docs/ are absent and this guard "
+        "can only skip."
     )
 
 
