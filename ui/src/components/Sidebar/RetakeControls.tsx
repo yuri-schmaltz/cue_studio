@@ -1,4 +1,4 @@
-import { useRef, useCallback } from 'react'
+import { useId, useRef, useCallback } from 'react'
 import { Upload, X } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import { VideoTimelineSelector } from '../shared/VideoTimelineSelector'
@@ -17,6 +17,7 @@ export function RetakeControls() {
   const setEditVideo = useStore(s => s.setEditVideo)
   const clearEditVideo = useStore(s => s.clearEditVideo)
   const fileRef = useRef<HTMLInputElement>(null)
+  const uid = useId()
 
   const handleUpload = useCallback(async (file: File) => {
     try {
@@ -58,7 +59,10 @@ export function RetakeControls() {
         </div>
       ) : (
         <div className="relative">
-          <button onClick={clearEditVideo}
+          <button
+            type="button"
+            onClick={clearEditVideo}
+            aria-label="Remove the retake video"
             className="absolute top-1.5 right-1.5 z-20 p-1 rounded-full bg-black/60 text-white/80 hover:text-white hover:bg-black/80 transition-colors">
             <X size={14} />
           </button>
@@ -91,17 +95,17 @@ export function RetakeControls() {
       {editRetakeEngine === 'legacy' && (
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-2xs text-text-muted uppercase tracking-wider">Retake Strength</label>
+            <label htmlFor={`${uid}-retake-strength`} className="text-2xs text-text-muted uppercase tracking-wider">Retake Strength</label>
             <span className="text-2xs text-text-secondary">{editRetakeStrength.toFixed(2)}</span>
           </div>
-          <input type="range" min={0.1} max={1} step={0.05} value={editRetakeStrength}
+          <input id={`${uid}-retake-strength`} type="range" min={0.1} max={1} step={0.05} value={editRetakeStrength}
             onChange={e => useStore.setState({ editRetakeStrength: parseFloat(e.target.value) })} className="w-full" />
         </div>
       )}
 
       {/* Engine toggle */}
       <div>
-        <label className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">Retake Engine</label>
+        <span className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">Retake Engine</span>
         <div className="flex gap-1">
           <button onClick={() => useStore.setState({ editRetakeEngine: 'native' })}
             className={`flex-1 px-2 py-1.5 text-2xs rounded transition-colors ${

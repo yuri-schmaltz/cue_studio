@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react'
+import { useState, useMemo, useRef, useId } from 'react'
 import { ChevronDown, ChevronRight, X, Mic, Sparkles } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import * as api from '../../api/client'
@@ -27,6 +27,7 @@ const flashvsrOptions = [
 ]
 
 export function PostProcessing() {
+  const uid = useId()
   const [open, setOpen] = useState(false)
   const spatialUpsampling = useStore(s => s.spatialUpsampling)
   const setSpatialUpsampling = useStore(s => s.setSpatialUpsampling)
@@ -121,10 +122,10 @@ export function PostProcessing() {
           {/* Clarity & Sharpness (Anti-Blur VAE Fix) */}
           <div className="border border-border/80 bg-bg-secondary/40 rounded-lg p-2.5 space-y-2.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-text-primary flex items-center gap-1.5">
+              <span className="text-xs font-medium text-text-primary flex items-center gap-1.5">
                 <Sparkles size={13} className="text-amber-400" />
                 Clarity & Sharpness
-              </label>
+              </span>
               {activePreset !== 'off' && (
                 <span className="text-2xs font-semibold px-1.5 py-0.5 rounded bg-accent-blue/15 text-accent-blue uppercase tracking-wider">
                   {activePreset}
@@ -201,10 +202,11 @@ export function PostProcessing() {
           </div>
           {/* Spatial Upsampling */}
           <div>
-            <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+            <label htmlFor={`${uid}-spatial-upsampling`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
               Spatial Upsampling
             </label>
             <select
+              id={`${uid}-spatial-upsampling`}
               value={spatialUpsampling}
               onChange={e => setSpatialUpsampling(e.target.value)}
               className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
@@ -218,10 +220,11 @@ export function PostProcessing() {
           {/* Film Grain Intensity */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs text-text-muted uppercase tracking-wider">Film Grain Intensity</label>
+              <label htmlFor={`${uid}-film-grain-intensity`} className="text-xs text-text-muted uppercase tracking-wider">Film Grain Intensity</label>
               <span className="text-xs text-text-secondary">{filmGrainIntensity.toFixed(2)}</span>
             </div>
             <input
+              id={`${uid}-film-grain-intensity`}
               type="range"
               min={0}
               max={1}
@@ -235,10 +238,11 @@ export function PostProcessing() {
           {filmGrainIntensity > 0 && (
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs text-text-muted uppercase tracking-wider">Film Grain Saturation</label>
+                <label htmlFor={`${uid}-film-grain-saturation`} className="text-xs text-text-muted uppercase tracking-wider">Film Grain Saturation</label>
                 <span className="text-xs text-text-secondary">{filmGrainSaturation.toFixed(2)}</span>
               </div>
               <input
+                id={`${uid}-film-grain-saturation`}
                 type="range"
                 min={0}
                 max={1}
@@ -256,10 +260,11 @@ export function PostProcessing() {
           {showVoiceClone && (
             <div className="border-t border-border pt-3 space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs text-text-muted uppercase tracking-wider flex items-center gap-1.5">
+                <span className="text-xs text-text-muted uppercase tracking-wider flex items-center gap-1.5">
                   <Mic size={11} /> Voice Clone (SeedVC)
-                </label>
+                </span>
                 <button
+                  aria-label="Voice Clone (SeedVC)"
                   onClick={() => setVoiceCloneEnabled(!voiceCloneEnabled)}
                   className={`relative w-9 h-5 rounded-full transition-colors ${
                     voiceCloneEnabled ? 'bg-accent-blue' : 'bg-bg-tertiary border border-border'

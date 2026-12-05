@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useId, useMemo, useCallback } from 'react'
 import { ArrowLeft, Download, Tag, Loader2, Check, ExternalLink, KeyRound, Boxes, AlertTriangle } from 'lucide-react'
 import DOMPurify from 'dompurify'
 import { useStore } from '../../stores/useStore'
@@ -33,6 +33,7 @@ export function ModelDetail({ model, onBack, kind = 'lora' }: Props) {
   }, [setLoraBrowserOpen, setSettingsTab, setSettingsOpen])
 
   const versions = model.modelVersions || []
+  const uid = useId()
   const [selectedVersionIdx, setSelectedVersionIdx] = useState(0)
   const version: CivitAIModelVersion | undefined = versions[selectedVersionIdx]
   const files = version?.files || []
@@ -174,7 +175,9 @@ export function ModelDetail({ model, onBack, kind = 'lora' }: Props) {
       {/* Header */}
       <div className="flex items-center gap-2 px-4 py-3 border-b border-border shrink-0">
         <button
+          type="button"
           onClick={onBack}
+          aria-label="Back to model list"
           className="p-1.5 rounded-lg hover:bg-bg-hover text-text-secondary hover:text-text-primary transition-colors"
         >
           <ArrowLeft size={16} />
@@ -217,8 +220,9 @@ export function ModelDetail({ model, onBack, kind = 'lora' }: Props) {
           {/* Version selector */}
           {versions.length > 1 && (
             <div>
-              <label className="text-xs text-text-muted uppercase tracking-wider mb-1 block">Version</label>
+              <label htmlFor={`${uid}-version`} className="text-xs text-text-muted uppercase tracking-wider mb-1 block">Version</label>
               <select
+                id={`${uid}-version`}
                 value={selectedVersionIdx}
                 onChange={e => { setSelectedVersionIdx(Number(e.target.value)); setSelectedFileIdx(0) }}
                 className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
@@ -235,8 +239,9 @@ export function ModelDetail({ model, onBack, kind = 'lora' }: Props) {
           {/* File selector */}
           {files.length > 1 && (
             <div>
-              <label className="text-xs text-text-muted uppercase tracking-wider mb-1 block">File</label>
+              <label htmlFor={`${uid}-file`} className="text-xs text-text-muted uppercase tracking-wider mb-1 block">File</label>
               <select
+                id={`${uid}-file`}
                 value={selectedFileIdx}
                 onChange={e => setSelectedFileIdx(Number(e.target.value))}
                 className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
@@ -309,10 +314,11 @@ export function ModelDetail({ model, onBack, kind = 'lora' }: Props) {
           {/* Target: checkpoint → base-architecture picker; lora → directory */}
           {isCheckpoint ? (
             <div>
-              <label className="text-xs text-text-muted uppercase tracking-wider mb-1 flex items-center gap-1.5">
+              <label htmlFor={`${uid}-import-as-model`} className="text-xs text-text-muted uppercase tracking-wider mb-1 flex items-center gap-1.5">
                 <Boxes size={12} /> Import as model
               </label>
               <select
+                id={`${uid}-import-as-model`}
                 value={targetArchitecture}
                 onChange={e => setTargetArchitecture(e.target.value)}
                 disabled={checkpointArchitectureLoading || !!checkpointSupportReason}
@@ -343,8 +349,9 @@ export function ModelDetail({ model, onBack, kind = 'lora' }: Props) {
           ) : (
             loraDirs.length > 0 && (
               <div>
-                <label className="text-xs text-text-muted uppercase tracking-wider mb-1 block">Save to Directory</label>
+                <label htmlFor={`${uid}-save-to-directory`} className="text-xs text-text-muted uppercase tracking-wider mb-1 block">Save to Directory</label>
                 <select
+                  id={`${uid}-save-to-directory`}
                   value={targetDirOverride}
                   onChange={e => setTargetDirOverride(e.target.value)}
                   className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"

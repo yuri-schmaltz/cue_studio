@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { BookMarked, Loader2 } from 'lucide-react'
 
 /**
@@ -15,6 +15,7 @@ export function SaveRecipeDialog({ defaultNsfw, onSave, onCancel }: {
   const [description, setDescription] = useState('')
   const [nsfw, setNsfw] = useState(defaultNsfw)
   const [saving, setSaving] = useState(false)
+  const uid = useId()
   const [error, setError] = useState<string | null>(null)
 
   const submit = async () => {
@@ -42,8 +43,9 @@ export function SaveRecipeDialog({ defaultNsfw, onSave, onCancel }: {
           prepopulates the prompt so you just edit the subject.
         </p>
 
-        <label className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">Name</label>
+        <label htmlFor={`${uid}-name`} className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">Name</label>
         <input
+          id={`${uid}-name`}
           autoFocus
           value={name}
           onChange={e => setName(e.target.value)}
@@ -52,8 +54,9 @@ export function SaveRecipeDialog({ defaultNsfw, onSave, onCancel }: {
           className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue mb-3"
         />
 
-        <label className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">Description (optional)</label>
+        <label htmlFor={`${uid}-description`} className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">Description (optional)</label>
         <textarea
+          id={`${uid}-description`}
           value={description}
           onChange={e => setDescription(e.target.value)}
           placeholder="When to use it, what it's good for…"

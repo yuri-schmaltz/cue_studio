@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Wrench, Upload, X, Film, Image as ImageIcon, Mic, Play } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import * as api from '../../api/client'
@@ -32,6 +32,7 @@ export function ToolsPanel({
   mediaKind?: 'image' | 'video'
   embedded?: boolean
 }) {
+  const uid = useId()
   const storedTool = useStore(s => s.toolsTool)
   const setTool = useStore(s => s.setToolsTool)
   const storedUpscaleMedia = useStore(s => s.toolsUpscaleMedia)
@@ -210,8 +211,9 @@ export function ToolsPanel({
       {/* Tool params */}
       {tool === 'upscale' ? (
         <div>
-          <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Upscale Method</label>
+          <label htmlFor={`${uid}-upscale-method`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Upscale Method</label>
           <select
+            id={`${uid}-upscale-method`}
             value={method}
             onChange={e => setMethod(e.target.value)}
             className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
@@ -234,10 +236,11 @@ export function ToolsPanel({
         <div className="space-y-4">
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs text-text-muted uppercase tracking-wider">Grain Intensity</label>
+              <label htmlFor={`${uid}-grain-intensity`} className="text-xs text-text-muted uppercase tracking-wider">Grain Intensity</label>
               <span className="text-xs text-text-secondary">{grainIntensity.toFixed(2)}</span>
             </div>
             <input
+              id={`${uid}-grain-intensity`}
               type="range"
               min={0}
               max={1}
@@ -248,10 +251,11 @@ export function ToolsPanel({
           </div>
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs text-text-muted uppercase tracking-wider">Grain Saturation</label>
+              <label htmlFor={`${uid}-grain-saturation`} className="text-xs text-text-muted uppercase tracking-wider">Grain Saturation</label>
               <span className="text-xs text-text-secondary">{grainSaturation.toFixed(2)}</span>
             </div>
             <input
+              id={`${uid}-grain-saturation`}
               type="range"
               min={0}
               max={1}
@@ -266,7 +270,7 @@ export function ToolsPanel({
         </div>
       ) : (
         <div className="space-y-2">
-          <label className="text-xs text-text-muted uppercase tracking-wider block">Replace Voice (SeedVC)</label>
+          <div className="text-xs text-text-muted uppercase tracking-wider block">Replace Voice (SeedVC)</div>
           <div className="flex gap-1.5 text-xs">
             {([['single', 'Single Voice'], ['two', 'Two Voices']] as const).map(([val, label]) => (
               <button

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useId } from 'react'
 import { Cpu, RefreshCw, Loader2, ChevronDown, Sliders } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import * as api from '../../api/client'
@@ -275,6 +275,7 @@ export function SystemSettingsPanel() {
   // System extremely fast), we fall back to 24 GB.
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const systemDetect = useStore(s => s.systemDetect)
+  const uid = useId()
 
   if (systemConfigLoading && !systemConfig) {
     return <div className="text-xs text-text-muted py-4 text-center">Loading system settings...</div>
@@ -395,10 +396,11 @@ export function SystemSettingsPanel() {
         {/* VRAM Safety Coefficient */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs text-text-muted uppercase tracking-wider">VRAM Safety Coefficient</label>
+            <label htmlFor={`${uid}-vram-safety-coefficient`} className="text-xs text-text-muted uppercase tracking-wider">VRAM Safety Coefficient</label>
             <span className="text-xs text-text-secondary">{(systemConfig.vram_safety_coefficient ?? 0.8).toFixed(2)}</span>
           </div>
           <input
+            id={`${uid}-vram-safety-coefficient`}
             type="range" min={0.5} max={0.95} step={0.05}
             value={systemConfig.vram_safety_coefficient ?? 0.8}
             onChange={e => updateConfigWithAutoFlip({ vram_safety_coefficient: parseFloat(e.target.value) })}
@@ -475,7 +477,7 @@ export function SystemSettingsPanel() {
           />
 
           <div className="settings-card">
-            <label className="flex items-center justify-between cursor-pointer group">
+            <div className="flex items-center justify-between cursor-pointer group">
               <div className="flex-1 mr-2">
                 <div className="text-xs font-medium text-text-primary group-hover:text-accent-blue transition-colors">
                   Director v2 Engine <span className="text-2xs text-text-muted font-normal">(default)</span>
@@ -485,6 +487,7 @@ export function SystemSettingsPanel() {
                 </div>
               </div>
               <div
+                aria-label="Director v2 Engine"
                 onClick={() => updateServicesConfig({ use_director_v2: !servicesConfig?.use_director_v2 })}
                 className={`w-8 h-4 rounded-full transition-colors relative shrink-0 ${
                   servicesConfig?.use_director_v2 ? 'bg-accent-blue' : 'bg-bg-tertiary border border-border'
@@ -494,13 +497,14 @@ export function SystemSettingsPanel() {
                   servicesConfig?.use_director_v2 ? 'translate-x-4' : 'translate-x-0.5'
                 }`} />
               </div>
-            </label>
+            </div>
 
             <div className="pt-2 border-t border-border/40">
-              <label className="text-xs text-text-muted uppercase tracking-wider mb-1 block">
+              <label htmlFor={`${uid}-prompt-polish-mode`} className="text-xs text-text-muted uppercase tracking-wider mb-1 block">
                 Prompt Polish Mode
               </label>
               <select
+                id={`${uid}-prompt-polish-mode`}
                 value={servicesConfig?.director_prompt_polish || 'third_pass'}
                 onChange={e => updateServicesConfig({ director_prompt_polish: e.target.value as 'off' | 'full_guide' | 'light_guide' | 'third_pass' })}
                 className="w-full bg-bg-tertiary border border-border rounded-lg px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
@@ -519,9 +523,9 @@ export function SystemSettingsPanel() {
           <ModelVisibilitySection />
 
           <div className="settings-card">
-            <label className="text-xs text-text-muted uppercase tracking-wider mb-1 block">
+            <div className="text-xs text-text-muted uppercase tracking-wider mb-1 block">
               Cloud API Keys
-            </label>
+            </div>
             <div className="grid grid-cols-2 gap-1.5">
               <ApiKeyField
                 label="Google AI"

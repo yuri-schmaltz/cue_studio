@@ -8,6 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 import { QueuePage } from './QueuePage'
 import { useStore } from '../../stores/useStore'
@@ -203,5 +204,47 @@ describe('QueuePage (A14)', () => {
 
     fireEvent.click(screen.getByTestId('queue-recovery-review-pj-done'))
     expect(useStore.getState().appSection).toBe('medias')
+  })
+  it('keeps focus on the reorder control and announces the new position', async () => {
+    // Reordering rebuilds the list, which can blur the control the user is
+    // on. The queue has to keep that focus and say where the entry landed.
+    const user = userEvent.setup()
+    const reordered: DirectorQueueState = {
+      ...directorQueue,
+      entries: [directorEntries[1], directorEntries[0], directorEntries[2]],
+    }
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url
+      fetchCalls.push({ url, method: init?.method ?? 'GET' })
+      if (url.includes('/api/v1/director/queue/reorder')) return Promise.resolve(jsonResponse(reordered))
+      if (url.includes('/api/v1/director/queue')) return Promise.resolve(jsonResponse(directorQueue))
+      if (url.includes('/api/v1/queue')) {
+        return Promise.resolve(jsonResponse({ count: persistedJobs.length, jobs: persistedJobs }))
+      }
+      return Promise.reject(new Error(`Unexpected fetch in QueuePage test: ${url}`))
+    })
+
+    render(<QueuePage />)
+    await screen.findByTestId('queue-recovery-section')
+
+    // The first entry cannot move up; the first enabled control belongs to
+    // the second entry.
+    const moveUpButtons = screen.getAllByRole('button', { name: 'Move up' })
+    const control = moveUpButtons.find(button => button.getAttribute('aria-disabled') !== 'true')
+    expect(control, 'no enabled Move up control in the fixture').toBeDefined()
+    control!.focus()
+    expect(control).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+
+    const status = await screen.findByRole('status', { name: 'Queue reordering' })
+    expect(status).toHaveTextContent(/moved to position 1 of 3/)
+    // Focus survived the DOM reorder instead of falling back to <body>.
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).toHaveAccessibleName('Move up')
   })
 })

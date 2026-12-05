@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useStore } from '../../stores/useStore'
 import { FAMILIES, resolveVariant, onOsThemeChange, type FamilyId, type ThemeMode } from '../../lib/theme'
 
@@ -23,6 +23,7 @@ export function AppearanceSettingsPanel() {
   const setThemeFamily = useStore(s => s.setThemeFamily)
   const density = useStore(s => s.density)
   const setDensity = useStore(s => s.setDensity)
+  const uid = useId()
   // Re-render when the OS flips its scheme while in auto mode so the
   // swatch and hint track the effective variant.
   const [, setOsTick] = useState(0)
@@ -45,9 +46,9 @@ export function AppearanceSettingsPanel() {
         <div className="settings-group">
           <div className="settings-card">
             <div>
-              <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+              <div className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
                 Mode
-              </label>
+              </div>
               <div className="flex rounded-lg border border-border overflow-hidden">
                 {modes.map(m => (
                   <button
@@ -73,9 +74,9 @@ export function AppearanceSettingsPanel() {
             </div>
 
             <div className="pt-3 border-t border-border/40">
-              <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+              <div className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
                 Density
-              </label>
+              </div>
               <div className="flex rounded-lg border border-border overflow-hidden">
                 {(['comfortable', 'compact'] as const).map(d => (
                   <button
@@ -102,7 +103,7 @@ export function AppearanceSettingsPanel() {
         <div className="settings-group">
           <div className="settings-card">
             <div>
-              <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+              <label htmlFor={`${uid}-theme`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
                 Theme
               </label>
               <div className="flex items-center gap-2">
@@ -115,6 +116,7 @@ export function AppearanceSettingsPanel() {
                   <div className="w-3 h-7" style={{ background: swatch.accent }} />
                 </div>
                 <select
+                  id={`${uid}-theme`}
                   value={family.id}
                   onChange={e => setThemeFamily(e.target.value as FamilyId)}
                   className="flex-1 bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
@@ -131,9 +133,9 @@ export function AppearanceSettingsPanel() {
 
             {/* Live Palette Preview Card */}
             <div className="pt-3 border-t border-border/40">
-              <label className="text-xs text-text-muted uppercase tracking-wider mb-2 block">
+              <div className="text-xs text-text-muted uppercase tracking-wider mb-2 block">
                 Visual Preview
-              </label>
+              </div>
               <div
                 className="p-3 rounded-lg border border-border flex items-center justify-between"
                 style={{ background: swatch.bg }}

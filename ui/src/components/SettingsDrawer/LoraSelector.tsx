@@ -215,7 +215,7 @@ export function LoraSelector() {
 
   const loraHeader = (
     <div className="flex items-center justify-between mb-1.5">
-      <label className="text-xs text-text-muted uppercase tracking-wider">LoRAs</label>
+      <span className="text-xs text-text-muted uppercase tracking-wider">LoRAs</span>
       <div className="flex items-center gap-2">
         <LoraSortToggle sort={sortMode} onChange={setSortSticky} />
         <button

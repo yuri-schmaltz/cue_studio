@@ -210,9 +210,9 @@ export function OutpaintControls() {
           Always shown — the chosen quality applies to whatever clip is
           loaded next, so it's useful to set even before upload. */}
       <div>
-        <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+        <div className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
           Output Quality
-        </label>
+        </div>
         <div className="grid grid-cols-5 gap-1">
           {QUALITY_OPTIONS.map(q => (
             <button

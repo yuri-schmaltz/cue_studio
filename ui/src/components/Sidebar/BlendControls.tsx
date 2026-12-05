@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useId } from 'react'
 import { X, Film, ArrowRight } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import * as api from '../../api/client'
@@ -27,7 +27,9 @@ function ClipDropZone({ label, file, url, duration, onUpload, onClear }: {
           : <img src={url} className="w-full h-16 object-cover" alt="" />
         }
         <button
+          type="button"
           onClick={onClear}
+          aria-label="Remove the blend video"
           className="absolute top-0.5 right-0.5 p-0.5 rounded-full bg-black/60 text-white hover:bg-red-600 transition-colors"
         >
           <X size={10} />
@@ -60,6 +62,7 @@ function ClipDropZone({ label, file, url, duration, onUpload, onClear }: {
 }
 
 export function BlendControls() {
+  const uid = useId()
   const blendClipA = useStore(s => s.blendClipA)
   const blendClipAUrl = useStore(s => s.blendClipAUrl)
   const blendClipADuration = useStore(s => s.blendClipADuration)
@@ -173,10 +176,11 @@ export function BlendControls() {
       {blendMode === 'insert' && (
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-2xs text-text-muted">Transition Duration</label>
+            <label htmlFor={`${uid}-transition-duration`} className="text-2xs text-text-muted">Transition Duration</label>
             <span className="text-2xs text-text-secondary">{transitionSec}s</span>
           </div>
           <input
+            id={`${uid}-transition-duration`}
             type="range"
             min={2} max={10} step={1}
             value={transitionSec}
@@ -190,10 +194,11 @@ export function BlendControls() {
       {blendMode === 'overlap' && (
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-2xs text-text-muted">Overlap Duration</label>
+            <label htmlFor={`${uid}-overlap-duration`} className="text-2xs text-text-muted">Overlap Duration</label>
             <span className="text-2xs text-text-secondary">{overlapSec}s</span>
           </div>
           <input
+            id={`${uid}-overlap-duration`}
             type="range"
             min={1} max={Math.min(8, Math.floor(Math.min(blendClipADuration || 99, blendClipBDuration || 99) / 2))}
             step={1}
@@ -212,10 +217,11 @@ export function BlendControls() {
         <div className="space-y-2">
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-2xs text-text-muted">Motion Prefix</label>
+              <label htmlFor={`${uid}-motion-prefix`} className="text-2xs text-text-muted">Motion Prefix</label>
               <span className="text-2xs text-text-secondary">{motionPrefixSec.toFixed(1)}s</span>
             </div>
             <input
+              id={`${uid}-motion-prefix`}
               type="range"
               min={0} max={Math.min(3, Math.floor(overlapSec * 0.7))} step={0.5}
               value={motionPrefixSec}
@@ -230,10 +236,11 @@ export function BlendControls() {
           </div>
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-2xs text-text-muted">Motion Suffix</label>
+              <label htmlFor={`${uid}-motion-suffix`} className="text-2xs text-text-muted">Motion Suffix</label>
               <span className="text-2xs text-text-secondary">{motionSuffixSec.toFixed(1)}s</span>
             </div>
             <input
+              id={`${uid}-motion-suffix`}
               type="range"
               min={0} max={Math.min(3, Math.floor(overlapSec * 0.7))} step={0.5}
               value={motionSuffixSec}
@@ -248,10 +255,11 @@ export function BlendControls() {
           </div>
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-2xs text-text-muted">Anchor Strength</label>
+              <label htmlFor={`${uid}-anchor-strength`} className="text-2xs text-text-muted">Anchor Strength</label>
               <span className="text-2xs text-text-secondary">{anchorStrength.toFixed(2)}</span>
             </div>
             <input
+              id={`${uid}-anchor-strength`}
               type="range"
               min={0.3} max={1.0} step={0.05}
               value={anchorStrength}

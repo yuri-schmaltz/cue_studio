@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 
@@ -39,6 +39,7 @@ const imageCodecOptions = [
 // Defaults are collapsed so the sidebar stays scannable; the user can
 // pin it open if they switch codecs frequently.
 export function OutputCodecs() {
+  const uid = useId()
   const systemConfig = useStore(s => s.systemConfig)
   const updateSystemConfig = useStore(s => s.updateSystemConfig)
   const [open, setOpen] = useState(false)
@@ -61,10 +62,11 @@ export function OutputCodecs() {
       {open && (
         <div className="mt-3 space-y-3">
           <div>
-            <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+            <label htmlFor={`${uid}-video-codec`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
               Video Codec
             </label>
             <select
+              id={`${uid}-video-codec`}
               value={systemConfig.video_output_codec}
               onChange={e => updateSystemConfig({ video_output_codec: e.target.value })}
               className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
@@ -75,10 +77,11 @@ export function OutputCodecs() {
             </select>
           </div>
           <div>
-            <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+            <label htmlFor={`${uid}-image-codec`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
               Image Codec
             </label>
             <select
+              id={`${uid}-image-codec`}
               value={systemConfig.image_output_codec}
               onChange={e => updateSystemConfig({ image_output_codec: e.target.value })}
               className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"

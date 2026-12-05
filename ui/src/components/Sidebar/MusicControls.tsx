@@ -17,11 +17,13 @@ export function AutoGrowTextarea({
   onChange,
   placeholder,
   extraClass = '',
+  id,
 }: {
   value: string
   onChange: (v: string) => void
   placeholder?: string
   extraClass?: string
+  id?: string
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
@@ -32,6 +34,7 @@ export function AutoGrowTextarea({
   }, [value])
   return (
     <textarea
+      id={id}
       ref={ref}
       value={value}
       onChange={e => onChange(e.target.value)}
@@ -54,10 +57,12 @@ function StyleField({
   placeholder: string
   help?: string
 }) {
+  const textareaId = useId()
   return (
     <div>
-      <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">{label}</label>
+      <label htmlFor={textareaId} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">{label}</label>
       <AutoGrowTextarea
+        id={textareaId}
         value={value}
         onChange={onChange}
         placeholder={placeholder}
@@ -69,10 +74,12 @@ function StyleField({
 }
 
 function LyricsField({ value, onChange, help }: { value: string; onChange: (v: string) => void; help?: string }) {
+  const textareaId = useId()
   return (
     <div>
-      <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Lyrics</label>
+      <label htmlFor={textareaId} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Lyrics</label>
       <AutoGrowTextarea
+        id={textareaId}
         value={value}
         onChange={onChange}
         placeholder={'[Verse]\nYour lyrics here…\n[Chorus]\n…'}
@@ -162,6 +169,7 @@ function SegmentControls() {
 }
 
 export function MusicControls() {
+  const uid = useId()
   const description = useStore(s => s.musicDescription)
   const setDescription = useStore(s => s.setMusicDescription)
   const instrumental = useStore(s => s.musicInstrumental)
@@ -222,9 +230,9 @@ export function MusicControls() {
     <div className="space-y-3">
       {/* Header + instrumental toggle */}
       <div className="flex items-center justify-between">
-        <label className="text-xs text-text-muted uppercase tracking-wider flex items-center gap-1.5">
+        <div className="text-xs text-text-muted uppercase tracking-wider flex items-center gap-1.5">
           <Music size={12} /> Song
-        </label>
+        </div>
         <label className="flex items-center gap-1.5 cursor-pointer group text-2xs text-text-secondary hover:text-text-primary transition-colors">
           <input
             type="checkbox"
@@ -239,8 +247,9 @@ export function MusicControls() {
       {/* Describe → let the LLM write it (optional — fields below are editable) */}
       <div className="space-y-2">
         <div>
-          <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Describe your song</label>
+          <label htmlFor={`${uid}-describe-song`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Describe your song</label>
           <AutoGrowTextarea
+            id={`${uid}-describe-song`}
             value={description}
             onChange={setDescription}
             placeholder="e.g. an upbeat synthwave track about late-night city driving — nostalgic but hopeful"

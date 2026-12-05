@@ -28,7 +28,7 @@ export function AspectRatioGrid() {
 
   return (
     <div>
-      <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Aspect Ratio</label>
+      <span className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Aspect Ratio</span>
       <div className="flex gap-1">
         {ratios.map(r => (
           <button

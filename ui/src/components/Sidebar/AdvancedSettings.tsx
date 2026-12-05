@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- the advanced badge hooks share this settings contract */
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useId, useRef } from 'react'
 import { X, Save, Trash2, FolderOpen, SlidersHorizontal, ChevronDown } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import { PostProcessing } from './PostProcessing'
@@ -87,7 +87,7 @@ function PresetManager() {
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
-        <label className="text-xs text-text-muted uppercase tracking-wider">Presets</label>
+        <span className="text-xs text-text-muted uppercase tracking-wider">Presets</span>
         <button
           onClick={() => setShowSave(!showSave)}
           className="text-2xs text-accent-blue hover:text-accent-blue-hover flex items-center gap-0.5"
@@ -213,9 +213,9 @@ function LtxFramesExperimentalControls() {
   return (
     <div className="space-y-3 rounded-lg border border-border bg-bg-tertiary/25 p-3">
       <div>
-        <label className="text-xs uppercase tracking-wider text-text-muted">
+        <span className="text-xs uppercase tracking-wider text-text-muted">
           LTX optional conditioning
-        </label>
+        </span>
         <p className="mt-0.5 text-2xs text-text-muted">Off by default. Applies only to Video Frames with an LTX model.</p>
       </div>
       <LtxExperimentalToggle
@@ -438,6 +438,7 @@ function AdvancedGroup({
 }
 
 export function AdvancedSettings() {
+  const uid = useId()
   const [open, setOpen] = useState(false)
   const params = useStore(s => s.params)
   const setParam = useStore(s => s.setParam)
@@ -618,10 +619,11 @@ export function AdvancedSettings() {
                   Expose it once here instead of multiplying model entries. */}
               {modelOptions?.minimax_h3_text_encoder_choices?.length ? (
                 <div>
-                  <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+                  <label htmlFor={`${uid}-h3-text-encoder`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
                     H3 Text Encoder
                   </label>
                   <select
+                    id={`${uid}-h3-text-encoder`}
                     value={params.minimax_h3_text_encoder || modelOptions.minimax_h3_text_encoder_default || modelOptions.minimax_h3_text_encoder_choices[0]?.value}
                     onChange={e => setParam(
                       'minimax_h3_text_encoder',
@@ -645,10 +647,11 @@ export function AdvancedSettings() {
 
               {modelOptions?.ltx25_video_vae_choices?.length ? (
                 <div>
-                  <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+                  <label htmlFor={`${uid}-ltx25-video-decoder`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
                     LTX-2.5 Video Decoder
                   </label>
                   <select
+                    id={`${uid}-ltx25-video-decoder`}
                     value={params.ltx25_video_vae || modelOptions.ltx25_video_vae_default || modelOptions.ltx25_video_vae_choices[0]?.value}
                     onChange={e => setParam('ltx25_video_vae', e.target.value as 'fast' | 'nad')}
                     className="w-full bg-bg-tertiary border border-border rounded px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
@@ -692,12 +695,13 @@ export function AdvancedSettings() {
                     </div>
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <label className="text-2xs text-text-muted">Warmup</label>
+                        <label htmlFor={`${uid}-cache-warmup`} className="text-2xs text-text-muted">Warmup</label>
                         <span className="text-2xs text-text-secondary">
                           {params.skip_steps_start_step_perc ?? modelOptions.default_skip_steps_start_step_perc ?? 25}%
                         </span>
                       </div>
                       <input
+                        id={`${uid}-cache-warmup`}
                         type="range"
                         min={0}
                         max={75}
@@ -739,10 +743,11 @@ export function AdvancedSettings() {
                 && (
                 <div className="space-y-2">
                   <div>
-                    <label className="text-2xs text-text-muted block mb-1">
+                    <label htmlFor={`${uid}-camera-coverage`} className="text-2xs text-text-muted block mb-1">
                       Camera Coverage
                     </label>
                     <select
+                      id={`${uid}-camera-coverage`}
                       value={params.minimax_h3_camera_coverage || 'auto'}
                       onChange={e => setParam(
                         'minimax_h3_camera_coverage',
@@ -764,10 +769,11 @@ export function AdvancedSettings() {
                 && params.minimax_h3_reference_sequence === true
                 && (
                   <div>
-                    <label className="text-2xs text-text-muted block mb-1">
+                    <label htmlFor={`${uid}-sequence-camera-coverage`} className="text-2xs text-text-muted block mb-1">
                       Sequence Camera Coverage
                     </label>
                     <select
+                      id={`${uid}-sequence-camera-coverage`}
                       value={params.minimax_h3_camera_coverage || 'auto'}
                       onChange={e => setParam(
                         'minimax_h3_camera_coverage',
@@ -793,10 +799,11 @@ export function AdvancedSettings() {
                   {modelOptions?.pause_between_sentences && (
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-xs text-text-muted uppercase tracking-wider">Speaker Pause</label>
+                        <label htmlFor={`${uid}-speaker-pause`} className="text-xs text-text-muted uppercase tracking-wider">Speaker Pause</label>
                         <span className="text-xs text-text-secondary">{(params.pause_seconds ?? 0.5).toFixed(2)}s</span>
                       </div>
                       <input
+                        id={`${uid}-speaker-pause`}
                         type="range" min={0} max={2} step={0.05}
                         value={params.pause_seconds ?? 0.5}
                         onChange={e => setParam('pause_seconds', parseFloat(e.target.value))}
@@ -809,10 +816,11 @@ export function AdvancedSettings() {
                   {modelOptions?.temperature_enabled && (
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-xs text-text-muted uppercase tracking-wider">Temperature</label>
+                        <label htmlFor={`${uid}-temperature`} className="text-xs text-text-muted uppercase tracking-wider">Temperature</label>
                         <span className="text-xs text-text-secondary">{(params.temperature ?? 1.0).toFixed(2)}</span>
                       </div>
                       <input
+                        id={`${uid}-temperature`}
                         type="range" min={0.1} max={1.5} step={0.01}
                         value={params.temperature ?? 1.0}
                         onChange={e => setParam('temperature', parseFloat(e.target.value))}
@@ -824,10 +832,11 @@ export function AdvancedSettings() {
                   {/* Guidance Scale */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-xs text-text-muted uppercase tracking-wider">Guidance (CFG)</label>
+                      <label htmlFor={`${uid}-tts-guidance-cfg`} className="text-xs text-text-muted uppercase tracking-wider">Guidance (CFG)</label>
                       <span className="text-xs text-text-secondary">{(params.guidance_scale ?? 3.0).toFixed(1)}</span>
                     </div>
                     <input
+                      id={`${uid}-tts-guidance-cfg`}
                       type="range" min={1} max={20} step={0.1}
                       value={params.guidance_scale ?? 3.0}
                       onChange={e => setParam('guidance_scale', parseFloat(e.target.value))}
@@ -862,13 +871,13 @@ export function AdvancedSettings() {
                   {/* Compressor Settings — shown when Smooth Speaker Volumes is enabled */}
                   {params.tts_dynaudnorm && (
                     <div className="space-y-3 p-2.5 bg-bg-tertiary/50 rounded-lg border border-border/50">
-                      <label className="text-2xs text-text-muted uppercase tracking-wider block">Speaker Transition Compressor</label>
+                      <span className="text-2xs text-text-muted uppercase tracking-wider block">Speaker Transition Compressor</span>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-2xs text-text-muted">Threshold</label>
+                          <label htmlFor={`${uid}-comp-threshold`} className="text-2xs text-text-muted">Threshold</label>
                           <span className="text-2xs text-text-secondary">{params.tts_comp_threshold || -25}dB</span>
                         </div>
-                        <input type="range" min={-50} max={-10} step={1}
+                        <input id={`${uid}-comp-threshold`} type="range" min={-50} max={-10} step={1}
                           value={params.tts_comp_threshold || -25}
                           onChange={e => setParam('tts_comp_threshold', parseInt(e.target.value))}
                           className="w-full" />
@@ -876,10 +885,10 @@ export function AdvancedSettings() {
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-2xs text-text-muted">Attack</label>
+                          <label htmlFor={`${uid}-comp-attack`} className="text-2xs text-text-muted">Attack</label>
                           <span className="text-2xs text-text-secondary">{params.tts_comp_attack || 5}ms</span>
                         </div>
-                        <input type="range" min={1} max={50} step={1}
+                        <input id={`${uid}-comp-attack`} type="range" min={1} max={50} step={1}
                           value={params.tts_comp_attack || 5}
                           onChange={e => setParam('tts_comp_attack', parseInt(e.target.value))}
                           className="w-full" />
@@ -887,10 +896,10 @@ export function AdvancedSettings() {
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-2xs text-text-muted">Release</label>
+                          <label htmlFor={`${uid}-comp-release`} className="text-2xs text-text-muted">Release</label>
                           <span className="text-2xs text-text-secondary">{params.tts_comp_release || 100}ms</span>
                         </div>
-                        <input type="range" min={20} max={500} step={10}
+                        <input id={`${uid}-comp-release`} type="range" min={20} max={500} step={10}
                           value={params.tts_comp_release || 100}
                           onChange={e => setParam('tts_comp_release', parseInt(e.target.value))}
                           className="w-full" />
@@ -898,10 +907,10 @@ export function AdvancedSettings() {
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-2xs text-text-muted">Makeup Gain</label>
+                          <label htmlFor={`${uid}-comp-makeup-gain`} className="text-2xs text-text-muted">Makeup Gain</label>
                           <span className="text-2xs text-text-secondary">{params.tts_comp_makeup || 4}dB</span>
                         </div>
-                        <input type="range" min={0} max={12} step={1}
+                        <input id={`${uid}-comp-makeup-gain`} type="range" min={0} max={12} step={1}
                           value={params.tts_comp_makeup || 4}
                           onChange={e => setParam('tts_comp_makeup', parseInt(e.target.value))}
                           className="w-full" />
@@ -931,12 +940,13 @@ export function AdvancedSettings() {
               {
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs text-text-muted uppercase tracking-wider">Seed</label>
+                    <label htmlFor={`${uid}-seed`} className="text-xs text-text-muted uppercase tracking-wider">Seed</label>
                     <button onClick={() => setParam('seed', -1)} className="text-2xs text-accent-blue hover:text-accent-blue-hover">
                       Random
                     </button>
                   </div>
                   <input
+                    id={`${uid}-seed`}
                     type="number"
                     value={params.seed}
                     onChange={e => setParam('seed', Number(e.target.value))}
@@ -949,8 +959,9 @@ export function AdvancedSettings() {
               {/* Self Refiner */}
               {!isScailEdit && modelOptions?.self_refiner && (
                 <div>
-                  <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Self Refiner</label>
+                  <label htmlFor={`${uid}-self-refiner`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Self Refiner</label>
                   <select
+                    id={`${uid}-self-refiner`}
                     value={params.self_refiner_setting ?? 0}
                     onChange={e => setParam('self_refiner_setting', Number(e.target.value))}
                     className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
@@ -974,7 +985,7 @@ export function AdvancedSettings() {
                 <div className="space-y-3">
                   {/* Single / 2-Stage / 3-Stage segmented control — mutually exclusive */}
                   <div>
-                    <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Pipeline Mode</label>
+                    <span className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Pipeline Mode</span>
                     <div className="flex bg-bg-tertiary rounded-lg p-0.5 border border-border">
                       <button
                         onClick={() => { setParam('progressive_pipeline', false); setParam('single_stage_pipeline', true) }}
@@ -1024,10 +1035,11 @@ export function AdvancedSettings() {
                   {!params.progressive_pipeline && !params.single_stage_pipeline && (
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <label className="text-xs text-text-muted uppercase tracking-wider">Stage 2 Steps</label>
+                        <label htmlFor={`${uid}-stage2-steps`} className="text-xs text-text-muted uppercase tracking-wider">Stage 2 Steps</label>
                         <span className="text-xs text-text-secondary">{params.stage2_steps || 3}</span>
                       </div>
                       <input
+                        id={`${uid}-stage2-steps`}
                         type="range" min={2} max={7} step={1}
                         value={params.stage2_steps || 3}
                         onChange={e => setParam('stage2_steps', Number(e.target.value))}
@@ -1044,10 +1056,10 @@ export function AdvancedSettings() {
                     <div className="space-y-3 pt-1 border-t border-border/30">
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-2xs text-text-muted">Stage 1 Image Weight</label>
+                          <label htmlFor={`${uid}-stage1-image-weight`} className="text-2xs text-text-muted">Stage 1 Image Weight</label>
                           <span className="text-2xs text-text-secondary">{(params.progressive_stage1_image_weight ?? 0.7).toFixed(2)}</span>
                         </div>
-                        <input type="range" min={0.3} max={1.0} step={0.05}
+                        <input id={`${uid}-stage1-image-weight`} type="range" min={0.3} max={1.0} step={0.05}
                           value={params.progressive_stage1_image_weight ?? 0.7}
                           onChange={e => setParam('progressive_stage1_image_weight', parseFloat(e.target.value))}
                           className="w-full accent-accent-blue" />
@@ -1057,30 +1069,30 @@ export function AdvancedSettings() {
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-2xs text-text-muted">Stage 2 Steps (half res)</label>
+                          <label htmlFor={`${uid}-stage2-steps-half-res`} className="text-2xs text-text-muted">Stage 2 Steps (half res)</label>
                           <span className="text-2xs text-text-secondary">{params.progressive_stage2_steps ?? 5}</span>
                         </div>
-                        <input type="range" min={1} max={8} step={1}
+                        <input id={`${uid}-stage2-steps-half-res`} type="range" min={1} max={8} step={1}
                           value={params.progressive_stage2_steps ?? 5}
                           onChange={e => setParam('progressive_stage2_steps', Number(e.target.value))}
                           className="w-full accent-accent-blue" />
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-2xs text-text-muted">Stage 3 Steps (full res)</label>
+                          <label htmlFor={`${uid}-stage3-steps-full-res`} className="text-2xs text-text-muted">Stage 3 Steps (full res)</label>
                           <span className="text-2xs text-text-secondary">{params.progressive_stage3_steps ?? 3}</span>
                         </div>
-                        <input type="range" min={1} max={8} step={1}
+                        <input id={`${uid}-stage3-steps-full-res`} type="range" min={1} max={8} step={1}
                           value={params.progressive_stage3_steps ?? 3}
                           onChange={e => setParam('progressive_stage3_steps', Number(e.target.value))}
                           className="w-full accent-accent-blue" />
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-2xs text-text-muted">Stage 2 Sigma</label>
+                          <label htmlFor={`${uid}-stage2-sigma`} className="text-2xs text-text-muted">Stage 2 Sigma</label>
                           <span className="text-2xs text-text-secondary">{(params.progressive_stage2_sigma ?? 0.85).toFixed(2)}</span>
                         </div>
-                        <input type="range" min={0.5} max={1.0} step={0.05}
+                        <input id={`${uid}-stage2-sigma`} type="range" min={0.5} max={1.0} step={0.05}
                           value={params.progressive_stage2_sigma ?? 0.85}
                           onChange={e => setParam('progressive_stage2_sigma', parseFloat(e.target.value))}
                           className="w-full accent-accent-blue" />
@@ -1090,10 +1102,10 @@ export function AdvancedSettings() {
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-2xs text-text-muted">Stage 3 Sigma</label>
+                          <label htmlFor={`${uid}-stage3-sigma`} className="text-2xs text-text-muted">Stage 3 Sigma</label>
                           <span className="text-2xs text-text-secondary">{(params.progressive_stage3_sigma ?? 0.85).toFixed(2)}</span>
                         </div>
-                        <input type="range" min={0.5} max={1.0} step={0.05}
+                        <input id={`${uid}-stage3-sigma`} type="range" min={0.5} max={1.0} step={0.05}
                           value={params.progressive_stage3_sigma ?? 0.85}
                           onChange={e => setParam('progressive_stage3_sigma', parseFloat(e.target.value))}
                           className="w-full accent-accent-blue" />
@@ -1103,10 +1115,10 @@ export function AdvancedSettings() {
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-2xs text-text-muted">Stage 3 Image Weight (full res)</label>
+                          <label htmlFor={`${uid}-stage3-image-weight`} className="text-2xs text-text-muted">Stage 3 Image Weight (full res)</label>
                           <span className="text-2xs text-text-secondary">{(params.progressive_stage3_image_weight ?? 0.7).toFixed(2)}</span>
                         </div>
-                        <input type="range" min={0.3} max={1.0} step={0.05}
+                        <input id={`${uid}-stage3-image-weight`} type="range" min={0.3} max={1.0} step={0.05}
                           value={params.progressive_stage3_image_weight ?? 0.7}
                           onChange={e => setParam('progressive_stage3_image_weight', parseFloat(e.target.value))}
                           className="w-full accent-accent-blue" />
@@ -1192,8 +1204,9 @@ export function AdvancedSettings() {
               {showGuidanceScale && (
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs text-text-muted uppercase tracking-wider">Guidance Scale</label>
+                    <label htmlFor={`${uid}-guidance-scale`} className="text-xs text-text-muted uppercase tracking-wider">Guidance Scale</label>
                     <input
+                      id={`${uid}-guidance-scale`}
                       type="number"
                       value={params.guidance_scale}
                       onChange={e => setParam('guidance_scale', Number(e.target.value))}
@@ -1202,6 +1215,7 @@ export function AdvancedSettings() {
                     />
                   </div>
                   <input
+                    aria-label="Guidance Scale"
                     type="range" min={0} max={20} step={0.1}
                     value={params.guidance_scale}
                     onChange={e => setParam('guidance_scale', Number(e.target.value))}
@@ -1216,10 +1230,10 @@ export function AdvancedSettings() {
                   {/* STG Scale */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-xs text-text-muted uppercase tracking-wider">STG Scale</label>
+                      <label htmlFor={`${uid}-stg-scale`} className="text-xs text-text-muted uppercase tracking-wider">STG Scale</label>
                       <span className="text-xs text-text-secondary">{(params.stg_scale ?? 0) > 0 ? (params.stg_scale as number).toFixed(1) : 'Off'}</span>
                     </div>
-                    <input type="range" min={0} max={3} step={0.1}
+                    <input id={`${uid}-stg-scale`} type="range" min={0} max={3} step={0.1}
                       value={params.stg_scale ?? 0}
                       onChange={e => setParam('stg_scale', parseFloat(e.target.value))}
                       className="w-full" />
@@ -1229,10 +1243,10 @@ export function AdvancedSettings() {
                   {/* CFG Rescale */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-xs text-text-muted uppercase tracking-wider">CFG Rescale</label>
+                      <label htmlFor={`${uid}-cfg-rescale`} className="text-xs text-text-muted uppercase tracking-wider">CFG Rescale</label>
                       <span className="text-xs text-text-secondary">{(params.cfg_rescale ?? 0).toFixed(2)}</span>
                     </div>
-                    <input type="range" min={0} max={1} step={0.05}
+                    <input id={`${uid}-cfg-rescale`} type="range" min={0} max={1} step={0.05}
                       value={params.cfg_rescale ?? 0}
                       onChange={e => setParam('cfg_rescale', parseFloat(e.target.value))}
                       className="w-full" />
@@ -1274,8 +1288,9 @@ export function AdvancedSettings() {
               {/* Keyframe Conditioning Mode — Start/End frames */}
               {!isScailEdit && (isVideo || isAvatar) && (hasStartImage || hasEndImage) && (
                 <div>
-                  <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Start/End Frame Mode</label>
+                  <label htmlFor={`${uid}-start-end-frame-mode`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Start/End Frame Mode</label>
                   <select
+                    id={`${uid}-start-end-frame-mode`}
                     value={params.keyframe_conditioning_mode || 'replace'}
                     onChange={e => setParam('keyframe_conditioning_mode', e.target.value)}
                     className="w-full bg-bg-tertiary border border-border rounded px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
@@ -1290,8 +1305,9 @@ export function AdvancedSettings() {
               {/* Keyframe Conditioning Mode — Injected keyframes */}
               {!isScailEdit && (isVideo || isAvatar) && hasImageRefs && (
                 <div>
-                  <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Injected Keyframe Mode</label>
+                  <label htmlFor={`${uid}-injected-keyframe-mode`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Injected Keyframe Mode</label>
                   <select
+                    id={`${uid}-injected-keyframe-mode`}
                     value={params.keyframe_inject_mode || 'additive'}
                     onChange={e => setParam('keyframe_inject_mode', e.target.value)}
                     className="w-full bg-bg-tertiary border border-border rounded px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
@@ -1306,8 +1322,9 @@ export function AdvancedSettings() {
               {/* Negative Prompt */}
               {showNegativePrompt && (
                 <div>
-                  <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Negative Prompt</label>
+                  <label htmlFor={`${uid}-negative-prompt`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Negative Prompt</label>
                   <textarea
+                    id={`${uid}-negative-prompt`}
                     value={params.negative_prompt || ''}
                     onChange={e => setParam('negative_prompt', e.target.value)}
                     placeholder="What to avoid..."
@@ -1338,8 +1355,9 @@ export function AdvancedSettings() {
                   {params.MMAudio_setting === 1 && (
                     <div className="space-y-2 pl-1 border-l border-border ml-1">
                       <div>
-                        <label className="text-2xs text-text-muted block mb-1">Prompt (1-2 keywords)</label>
+                        <label htmlFor={`${uid}-mmaudio-prompt`} className="text-2xs text-text-muted block mb-1">Prompt (1-2 keywords)</label>
                         <input
+                          id={`${uid}-mmaudio-prompt`}
                           type="text"
                           value={(params.MMAudio_prompt) || ''}
                           onChange={e => setParam('MMAudio_prompt', e.target.value)}
@@ -1348,8 +1366,9 @@ export function AdvancedSettings() {
                         />
                       </div>
                       <div>
-                        <label className="text-2xs text-text-muted block mb-1">Negative Prompt (1-2 keywords)</label>
+                        <label htmlFor={`${uid}-mmaudio-negative-prompt`} className="text-2xs text-text-muted block mb-1">Negative Prompt (1-2 keywords)</label>
                         <input
+                          id={`${uid}-mmaudio-negative-prompt`}
                           type="text"
                           value={(params.MMAudio_neg_prompt) || ''}
                           onChange={e => setParam('MMAudio_neg_prompt', e.target.value)}
@@ -1372,10 +1391,11 @@ export function AdvancedSettings() {
               {/* Dedicated Recast/Repaint submissions create one edit job. */}
               {!isScailEdit && <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs text-text-muted uppercase tracking-wider">Output Count</label>
+                  <label htmlFor={`${uid}-output-count`} className="text-xs text-text-muted uppercase tracking-wider">Output Count</label>
                   <span className="text-xs text-text-secondary">{params.repeat_generation || 1}</span>
                 </div>
                 <input
+                  id={`${uid}-output-count`}
                   type="range" min={1} max={10} step={1}
                   value={params.repeat_generation || 1}
                   onChange={e => setParam('repeat_generation', Number(e.target.value))}
@@ -1386,9 +1406,9 @@ export function AdvancedSettings() {
               {showH3LongSequenceExperiments && (
                 <div className="space-y-2.5 rounded-lg border border-amber-400/30 bg-amber-400/5 p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs uppercase tracking-wider text-amber-300">
+                    <span className="text-xs uppercase tracking-wider text-amber-300">
                       Long-sequence tests
-                    </label>
+                    </span>
                     <span className="rounded border border-amber-400/30 px-1 py-0.5 text-2xs text-amber-300/90">
                       Experimental
                     </span>

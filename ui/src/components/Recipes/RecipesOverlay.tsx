@@ -171,7 +171,7 @@ function RecipeGridCard({ card, applying, onApply, onDelete }: {
   return (
     <div className="group relative rounded-xl border border-border bg-bg-secondary overflow-hidden hover:border-accent-blue/60 transition-colors flex flex-col">
       {/* Thumbnail */}
-      <button onClick={onApply} disabled={applying} className="block aspect-video bg-bg-tertiary relative">
+      <button type="button" onClick={onApply} disabled={applying} aria-label={`Apply recipe ${card.name}`} className="block aspect-video bg-bg-tertiary relative">
         {card.thumbnail_url ? (
           <img src={card.thumbnail_url} alt={card.name} className="absolute inset-0 w-full h-full object-cover" />
         ) : (

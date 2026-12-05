@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId } from 'react'
 import { X } from 'lucide-react'
 import { useStore } from '../stores/useStore'
 import { VideoTimelineSelector } from './shared/VideoTimelineSelector'
@@ -24,6 +24,7 @@ export function RetakeDialog() {
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [showAdvanced, setShowAdvanced] = useState(false)
+  const uid = useId()
 
   const savedVideoModel = useStore(s => s.selectedModelPerMode?.video)
   const currentModel = useStore(s => s.params.model_type)
@@ -93,7 +94,7 @@ export function RetakeDialog() {
             <h2 className="text-sm font-semibold text-text-primary">Retake</h2>
             <p className="text-2xs text-text-muted">Select the part you want to fix, then describe the change</p>
           </div>
-          <button onClick={closeRetake} className="p-1 rounded hover:bg-bg-hover text-text-muted hover:text-text-primary transition-colors">
+          <button type="button" onClick={closeRetake} aria-label="Close retake dialog" className="p-1 rounded hover:bg-bg-hover text-text-muted hover:text-text-primary transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -111,10 +112,10 @@ export function RetakeDialog() {
 
           {/* Prompt */}
           <div>
-            <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+            <label htmlFor={`${uid}-prompt`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
               What should happen in this section?
             </label>
-            <textarea value={prompt}
+            <textarea id={`${uid}-prompt`} value={prompt}
               onChange={e => setPrompt(e.target.value)}
               placeholder="Describe the new content for the selected time range..."
               rows={2}
@@ -141,26 +142,26 @@ export function RetakeDialog() {
           {showAdvanced && (
             <div className="space-y-2 pl-2 border-l border-border/50">
               <div>
-                <label className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">Negative Prompt</label>
-                <input type="text" value={negPrompt}
+                <label htmlFor={`${uid}-negative-prompt`} className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">Negative Prompt</label>
+                <input id={`${uid}-negative-prompt`} type="text" value={negPrompt}
                   onChange={e => setNegPrompt(e.target.value)}
                   placeholder="What to avoid..."
                   className="w-full bg-bg-tertiary border border-border rounded px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-blue" />
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="text-2xs text-text-muted block mb-0.5">Seed</label>
-                  <input type="number" value={seed} onChange={e => setSeed(parseInt(e.target.value) || -1)}
+                  <label htmlFor={`${uid}-seed`} className="text-2xs text-text-muted block mb-0.5">Seed</label>
+                  <input id={`${uid}-seed`} type="number" value={seed} onChange={e => setSeed(parseInt(e.target.value) || -1)}
                     className="w-full bg-bg-tertiary border border-border rounded px-1.5 py-1 text-2xs text-text-primary focus:outline-none focus:border-accent-blue" />
                 </div>
                 <div>
-                  <label className="text-2xs text-text-muted block mb-0.5">Steps</label>
-                  <input type="number" min={1} max={50} value={steps} onChange={e => setSteps(parseInt(e.target.value) || 8)}
+                  <label htmlFor={`${uid}-steps`} className="text-2xs text-text-muted block mb-0.5">Steps</label>
+                  <input id={`${uid}-steps`} type="number" min={1} max={50} value={steps} onChange={e => setSteps(parseInt(e.target.value) || 8)}
                     className="w-full bg-bg-tertiary border border-border rounded px-1.5 py-1 text-2xs text-text-primary focus:outline-none focus:border-accent-blue" />
                 </div>
                 <div>
-                  <label className="text-2xs text-text-muted block mb-0.5">Guidance</label>
-                  <input type="number" min={0} max={20} step={0.1} value={guidance}
+                  <label htmlFor={`${uid}-guidance`} className="text-2xs text-text-muted block mb-0.5">Guidance</label>
+                  <input id={`${uid}-guidance`} type="number" min={0} max={20} step={0.1} value={guidance}
                     onChange={e => setGuidance(parseFloat(e.target.value) || 1.0)}
                     className="w-full bg-bg-tertiary border border-border rounded px-1.5 py-1 text-2xs text-text-primary focus:outline-none focus:border-accent-blue" />
                 </div>

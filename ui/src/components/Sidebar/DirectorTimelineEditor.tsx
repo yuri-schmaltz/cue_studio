@@ -247,6 +247,7 @@ function TimelineDialog({ close }: { close: () => void }) {
               type="button"
               onClick={close}
               disabled={saving}
+              aria-label="Close scene editor"
               className="h-7 w-7 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-hover flex items-center justify-center transition-colors"
             >
               <X size={15} />

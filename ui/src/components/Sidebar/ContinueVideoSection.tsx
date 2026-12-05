@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react'
+import { useId, useState, useRef, useCallback } from 'react'
 import { X, Film } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import * as api from '../../api/client'
@@ -15,6 +15,7 @@ export function ContinueVideoSection() {
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const uid = useId()
 
   const handleUpload = useCallback(async (file: File) => {
     if (!file.type.startsWith('video/')) {
@@ -51,9 +52,9 @@ export function ContinueVideoSection() {
 
   return (
     <div className="space-y-2">
-      <label className="text-xs text-text-muted uppercase tracking-wider block">
+      <span className="text-xs text-text-muted uppercase tracking-wider block">
         Source Video to Extend
-      </label>
+      </span>
 
       {!continueVideo ? (
         <div
@@ -87,7 +88,9 @@ export function ContinueVideoSection() {
             />
           )}
           <button
+            type="button"
             onClick={clearContinueVideo}
+            aria-label="Remove the video to continue"
             className="absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white hover:bg-red-600 transition-colors"
           >
             <X size={12} />
@@ -108,10 +111,11 @@ export function ContinueVideoSection() {
       {continueVideo && (
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-2xs text-text-muted">Source Video Strength</label>
+            <label htmlFor={`${uid}-source-video-strength`} className="text-2xs text-text-muted">Source Video Strength</label>
             <span className="text-2xs text-text-secondary">{(inputVideoStrength as number).toFixed(2)}</span>
           </div>
           <input
+            id={`${uid}-source-video-strength`}
             type="range"
             min={0} max={1} step={0.05}
             value={inputVideoStrength as number}

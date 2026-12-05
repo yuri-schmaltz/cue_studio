@@ -49,9 +49,9 @@ export function VideoEditControls() {
     <div className="space-y-3">
       {/* Source Video */}
       <div>
-        <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+        <span className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
           Source Video
-        </label>
+        </span>
         <div
           className={`relative border border-dashed rounded-lg overflow-hidden transition-colors cursor-pointer
             ${sourceVideo ? 'border-accent-blue' : 'border-border hover:border-border-light'}`}
@@ -98,9 +98,9 @@ export function VideoEditControls() {
 
       {/* Reference Image (optional) */}
       <div>
-        <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+        <span className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
           Reference Image <span className="text-text-muted font-normal">(optional)</span>
-        </label>
+        </span>
         <div
           className={`relative border border-dashed rounded-lg overflow-hidden transition-colors cursor-pointer min-h-[48px]
             ${refImage ? 'border-accent-blue' : 'border-border hover:border-border-light'}`}

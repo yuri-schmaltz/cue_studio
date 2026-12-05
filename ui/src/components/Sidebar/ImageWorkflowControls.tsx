@@ -156,7 +156,7 @@ export function ImageWorkflowControls() {
       ) : (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-xs uppercase tracking-wider text-text-muted">Expand Canvas</label>
+            <div className="text-xs uppercase tracking-wider text-text-muted">Expand Canvas</div>
             <div className="flex gap-1">
               <button
                 type="button"

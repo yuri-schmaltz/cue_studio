@@ -20,7 +20,7 @@ export function ResolutionPresets() {
 
   return (
     <div>
-      <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Resolution</label>
+      <span className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Resolution</span>
       <div className="flex bg-bg-tertiary rounded-lg p-0.5 border border-border">
         {presets.map(p => (
           <button

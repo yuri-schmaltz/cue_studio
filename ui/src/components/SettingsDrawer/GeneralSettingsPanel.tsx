@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import {
   Palette,
   Bell,
@@ -85,6 +85,7 @@ export function GeneralSettingsPanel() {
   const setThemeFamily = useStore(s => s.setThemeFamily)
   const density = useStore(s => s.density)
   const setDensity = useStore(s => s.setDensity)
+  const uid = useId()
 
   const [, setOsTick] = useState(0)
   useEffect(() => onOsThemeChange(() => setOsTick(n => n + 1)), [])
@@ -254,9 +255,9 @@ export function GeneralSettingsPanel() {
             <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border/40">
               {/* Mode */}
               <div>
-                <label className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">
+                <div className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">
                   Mode
-                </label>
+                </div>
                 <div className="flex rounded-md border border-border overflow-hidden">
                   {modes.map(m => (
                     <button
@@ -276,9 +277,9 @@ export function GeneralSettingsPanel() {
 
               {/* Density */}
               <div>
-                <label className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">
+                <div className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">
                   Density
-                </label>
+                </div>
                 <div className="flex rounded-md border border-border overflow-hidden">
                   {(['comfortable', 'compact'] as const).map(d => (
                     <button
@@ -300,7 +301,7 @@ export function GeneralSettingsPanel() {
 
             {/* Theme Select */}
             <div className="pt-2 border-t border-border/40">
-              <label className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">
+              <label htmlFor={`${uid}-theme-palette`} className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">
                 Theme Palette
               </label>
               <div className="flex items-center gap-2">
@@ -310,6 +311,7 @@ export function GeneralSettingsPanel() {
                   <div className="w-3 h-6" style={{ background: swatch.accent }} />
                 </div>
                 <select
+                  id={`${uid}-theme-palette`}
                   value={family.id}
                   onChange={e => setThemeFamily(e.target.value as FamilyId)}
                   className="flex-1 bg-bg-secondary border border-border rounded-md px-2.5 py-1 text-xs text-text-primary focus:outline-none focus:border-accent-blue"

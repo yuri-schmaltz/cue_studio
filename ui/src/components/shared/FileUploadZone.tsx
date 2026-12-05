@@ -19,7 +19,9 @@ export function FileUploadZone({ label, accept, filename, onFile, onClear }: {
       <div className="flex items-center gap-2 bg-bg-tertiary border border-border rounded-lg px-3 py-2">
         <span className="text-xs text-text-primary truncate flex-1">{filename}</span>
         <button
+          type="button"
           onClick={onClear}
+          aria-label={`Clear ${label}`}
           className="p-0.5 rounded hover:bg-bg-hover text-text-muted hover:text-text-primary transition-colors shrink-0"
         >
           <X size={12} />
@@ -29,7 +31,8 @@ export function FileUploadZone({ label, accept, filename, onFile, onClear }: {
   }
 
   return (
-    <div
+    <button
+      type="button"
       className="border border-dashed border-border rounded-lg p-3 flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-border-light transition-colors"
       onDrop={handleDrop}
       onDragOver={e => e.preventDefault()}
@@ -44,8 +47,8 @@ export function FileUploadZone({ label, accept, filename, onFile, onClear }: {
         input.click()
       }}
     >
-      <Upload size={14} className="text-text-muted" />
+      <Upload size={14} className="text-text-muted" aria-hidden="true" />
       <span className="text-2xs text-text-muted text-center">{label}</span>
-    </div>
+    </button>
   )
 }

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useId } from 'react'
 import { X, Upload, Plus, Music, Film, Mic } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import * as api from '../../api/client'
@@ -83,6 +83,7 @@ const getMediaDuration = (file: File): Promise<number | null> => {
 }
 
 export function InputsPanel() {
+  const uid = useId()
   const modelOptions = useStore(s => s.modelOptions)
   const startImage = useStore(s => s.startImage)
   const endImage = useStore(s => s.endImage)
@@ -625,7 +626,7 @@ export function InputsPanel() {
 
   return (
     <div>
-      <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Inputs</label>
+      <div className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">Inputs</div>
       <div className="flex gap-2 overflow-x-auto pb-1 w-full">
         {/* Extend-from source video (Extend mode only) — the timeline anchor. */}
         {isExtend && (continueVideo ? (
@@ -837,10 +838,11 @@ export function InputsPanel() {
         <Strip>
           {h3VideoEditing && audioBase !== '2' && (
             <>
-              <label className="text-2xs text-text-muted uppercase tracking-wider">
+              <label htmlFor={`${uid}-visual-behavior`} className="text-2xs text-text-muted uppercase tracking-wider">
                 Visual behavior
               </label>
               <select
+                id={`${uid}-visual-behavior`}
                 value={h3ControlVisualMode}
                 onChange={event => setH3ControlVisualMode(event.target.value as 'prompt' | 'whole' | 'inside' | 'outside')}
                 className="w-full bg-bg-secondary border border-border rounded-lg px-2 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
@@ -902,10 +904,11 @@ export function InputsPanel() {
               )}
             </>
           )}
-          <label className="text-2xs text-text-muted uppercase tracking-wider">
+          <label htmlFor={`${uid}-audio-behavior`} className="text-2xs text-text-muted uppercase tracking-wider">
             Audio behavior
           </label>
           <select
+            id={`${uid}-audio-behavior`}
             value={
               audioBase === 'K' || audioBase === '2'
                 ? audioBase

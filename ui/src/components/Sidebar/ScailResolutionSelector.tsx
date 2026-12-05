@@ -41,9 +41,9 @@ export function ScailResolutionSelector({
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-1">
-        <label className="text-2xs text-text-muted uppercase tracking-wider">
+        <span className="text-2xs text-text-muted uppercase tracking-wider">
           Output quality
-        </label>
+        </span>
         <InfoTooltip
           label={`About ${workflow} output quality`}
           text="480p (832×480) is fastest. 512p (896×512) balances detail and VRAM. 704p (up to 1280×704) is experimental, requires at least 16 GB VRAM, and automatically uses shorter 33–49 frame windows. Resolution does not change the selected model, inference steps, or guidance."

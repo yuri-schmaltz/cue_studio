@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { useStore } from '../../stores/useStore'
 import { ChoiceControl } from '../shared/ChoiceControl'
 
@@ -5,6 +6,7 @@ export function ModelOptionsPanel() {
   const modelOptions = useStore(s => s.modelOptions)
   const params = useStore(s => s.params)
   const setParam = useStore(s => s.setParam)
+  const uid = useId()
 
   if (!modelOptions) return null
 
@@ -36,10 +38,11 @@ export function ModelOptionsPanel() {
       {/* Guidance Phases */}
       {guidance_max_phases > 1 && !lock_guidance_phases && (
         <div>
-          <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+          <label htmlFor={`${uid}-guidance-phases`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
             Guidance Phases
           </label>
           <select
+            id={`${uid}-guidance-phases`}
             value={params.guidance_phases ?? 1}
             onChange={e => setParam('guidance_phases', Number(e.target.value))}
             className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
@@ -57,8 +60,9 @@ export function ModelOptionsPanel() {
       {flow_shift && (
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs text-text-muted uppercase tracking-wider">Flow Shift</label>
+            <label htmlFor={`${uid}-flow-shift`} className="text-xs text-text-muted uppercase tracking-wider">Flow Shift</label>
             <input
+              id={`${uid}-flow-shift`}
               type="number"
               value={params.flow_shift ?? 3.0}
               onChange={e => setParam('flow_shift', Number(e.target.value))}
@@ -68,6 +72,7 @@ export function ModelOptionsPanel() {
           </div>
           <input
             type="range"
+            aria-label="Flow Shift"
             min={0}
             max={20}
             step={0.5}
@@ -80,10 +85,11 @@ export function ModelOptionsPanel() {
       {/* Self Refiner */}
       {self_refiner && (
         <div>
-          <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+          <label htmlFor={`${uid}-self-refiner`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
             Self Refiner
           </label>
           <select
+            id={`${uid}-self-refiner`}
             value={params.self_refiner_setting ?? 0}
             onChange={e => setParam('self_refiner_setting', Number(e.target.value))}
             className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"

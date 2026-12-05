@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useId, useState, useEffect, useRef } from 'react'
 import { Clock, Music, Sparkles, ChevronDown, ChevronUp, Loader2, Play, Pause, Volume2, ListPlus, Settings, AlertTriangle } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import { getFileUrl } from '../../api/client'
@@ -22,6 +22,7 @@ const STYLE_PRESETS = [
 
 export function DirectorSongSetup({ hideSongLength = false }: { hideSongLength?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const uid = useId()
   const models = useStore(s => s.models)
   const enabledModels = useStore(s => s.enabledModels)
   const nsfwMode = useStore(s => s.servicesConfig?.nsfw_mode ?? false)
@@ -266,11 +267,12 @@ export function DirectorSongSetup({ hideSongLength = false }: { hideSongLength?:
 
       {/* 2. Gênero / Estilo musical */}
       <div className="space-y-1.5 shrink-0">
-        <label className="text-xs text-text-muted uppercase tracking-wider font-semibold flex items-center gap-1">
+        <label htmlFor={`${uid}-song-style`} className="text-xs text-text-muted uppercase tracking-wider font-semibold flex items-center gap-1">
           <Sparkles size={12} className="text-violet-400" />
           <span>Genre &amp; Musical Style</span>
         </label>
         <input
+          id={`${uid}-song-style`}
           type="text"
           value={songStyle}
           onChange={e => setSongStyle(e.target.value)}
@@ -294,10 +296,11 @@ export function DirectorSongSetup({ hideSongLength = false }: { hideSongLength?:
 
       {/* 3. Tema & Descrição Criativa da Trilha */}
       <div className={`space-y-1.5 min-h-0 flex flex-col ${showLyrics && !instrumental ? 'flex-[1]' : 'flex-1'}`}>
-        <label className="text-xs text-text-muted uppercase tracking-wider font-semibold shrink-0">
+        <label htmlFor={`${uid}-song-description`} className="text-xs text-text-muted uppercase tracking-wider font-semibold shrink-0">
           Tema &amp; Atmosfera da Faixa
         </label>
         <textarea
+          id={`${uid}-song-description`}
           value={songDescription}
           onChange={e => setSongDescription(e.target.value)}
           placeholder="Describe the mood of the track, the instruments in the foreground, the rhythm and how the sound evolves through the video…"

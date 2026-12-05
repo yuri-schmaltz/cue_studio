@@ -1,4 +1,4 @@
-import { useRef, useCallback, useEffect, useState } from 'react'
+import { useRef, useCallback, useEffect, useId, useState } from 'react'
 import { Upload, X, Sparkles } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import { VideoTimelineSelector } from '../shared/VideoTimelineSelector'
@@ -10,6 +10,7 @@ import * as api from '../../api/client'
  * the LoRA interprets Add / Remove / Replace / Style patterns directly.
  */
 export function EditAnythingControls() {
+  const uid = useId()
   const editVideoFile = useStore(s => s.editVideoFile)
   const editVideoUrl = useStore(s => s.editVideoUrl)
   const editVideoDuration = useStore(s => s.editVideoDuration)
@@ -85,7 +86,10 @@ export function EditAnythingControls() {
         </div>
       ) : (
         <div className="relative">
-          <button onClick={clearEditVideo}
+          <button
+            type="button"
+            onClick={clearEditVideo}
+            aria-label="Remove the edit video"
             className="absolute top-1.5 right-1.5 z-20 p-1 rounded-full bg-black/60 text-white/80 hover:text-white hover:bg-black/80 transition-colors">
             <X size={14} />
           </button>
@@ -110,10 +114,11 @@ export function EditAnythingControls() {
         <div className="space-y-3 pl-2 border-l border-border/50">
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-2xs text-text-muted uppercase tracking-wider">LoRA Strength</label>
+              <label htmlFor={`${uid}-lora-strength`} className="text-2xs text-text-muted uppercase tracking-wider">LoRA Strength</label>
               <span className="text-2xs text-text-secondary">{loraStrength.toFixed(2)}</span>
             </div>
             <input
+              id={`${uid}-lora-strength`}
               type="range" min={0.5} max={1.5} step={0.05}
               value={loraStrength}
               onChange={e => useStore.setState({ editAnythingLoraStrength: parseFloat(e.target.value) })}
@@ -125,10 +130,11 @@ export function EditAnythingControls() {
           </div>
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-2xs text-text-muted uppercase tracking-wider">Source Preservation</label>
+              <label htmlFor={`${uid}-source-preservation`} className="text-2xs text-text-muted uppercase tracking-wider">Source Preservation</label>
               <span className="text-2xs text-text-secondary">{retakeStrength.toFixed(2)}</span>
             </div>
             <input
+              id={`${uid}-source-preservation`}
               type="range" min={0.3} max={1.0} step={0.05}
               value={retakeStrength}
               onChange={e => useStore.setState({ editRetakeStrength: parseFloat(e.target.value) })}

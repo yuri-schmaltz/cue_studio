@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Gauge, Layers, Zap } from 'lucide-react'
 import { fetchModelOptions } from '../../api/client'
 import { useStore } from '../../stores/useStore'
@@ -13,6 +13,7 @@ import { InfoTooltip } from './InfoTooltip'
  * repair, and regeneration without silently changing Studio's active model.
  */
 export function DirectorH3Optimizations() {
+  const uid = useId()
   const videoModel = useStore(s => s.selectedModelPerMode.video || 'ltx2_22B_distilled_1_1')
   const videoStepsByModel = useStore(s => s.directorVideoInferenceStepsByModel)
   const setVideoSteps = useStore(s => s.setDirectorVideoInferenceSteps)
@@ -387,10 +388,11 @@ export function DirectorH3Optimizations() {
               )}
               <div>
                 <div className="mb-1 flex items-center justify-between">
-                  <label className="text-2xs text-text-muted">Warmup</label>
+                  <label htmlFor={`${uid}-cache-warmup`} className="text-2xs text-text-muted">Warmup</label>
                   <span className="text-2xs tabular-nums text-text-muted">{cacheWarmup}%</span>
                 </div>
                 <input
+                  id={`${uid}-cache-warmup`}
                   type="range"
                   min={0}
                   max={75}

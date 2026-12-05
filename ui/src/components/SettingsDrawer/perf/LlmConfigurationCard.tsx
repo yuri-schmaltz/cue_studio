@@ -1,5 +1,5 @@
  
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { RefreshCw, CheckCircle, AlertCircle } from 'lucide-react'
 import { ApiKeyField } from './ApiKeyField'
 import type { ServicesConfig, LlmStatus, LlmModelOption } from '../../../types'
@@ -40,6 +40,7 @@ export function LlmConfigurationCard({
   const isOllama = provider === 'ollama'
   const isOpenRouter = provider === 'openrouter'
   const isOpenCode = provider === 'opencode'
+  const uid = useId()
   const [refreshing, setRefreshing] = useState(false)
   const [testingConnection, setTestingConnection] = useState(false)
   const [connectionResult, setConnectionResult] = useState<{ status: string; latency_ms: number; models?: string[]; error?: string } | null>(null)
@@ -96,10 +97,11 @@ export function LlmConfigurationCard({
           public provider so the user never accidentally sends
           explicit prompts upstream. */}
       <div>
-        <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+        <label htmlFor={`${uid}-llm-provider`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
           LLM Provider
         </label>
         <select
+          id={`${uid}-llm-provider`}
           value={provider}
           onChange={e => {
             const newProvider = e.target.value
@@ -239,7 +241,7 @@ export function LlmConfigurationCard({
       {/* Model selector with refresh button (remote / API providers) */}
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label className="text-xs text-text-muted uppercase tracking-wider">
+          <label htmlFor={`${uid}-llm-model`} className="text-xs text-text-muted uppercase tracking-wider">
             LLM Model
           </label>
           {!isLocal && (
@@ -254,6 +256,7 @@ export function LlmConfigurationCard({
           )}
         </div>
         <select
+          id={`${uid}-llm-model`}
           value={servicesConfig.llm_model_id}
           onChange={e => void updateConfig({ llm_model_id: e.target.value })}
           className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
@@ -279,10 +282,11 @@ export function LlmConfigurationCard({
           and is suppressed above. */}
       {isLocal && (
         <div>
-          <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+          <label htmlFor={`${uid}-llm-device`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
             LLM Device
           </label>
           <select
+            id={`${uid}-llm-device`}
             value={servicesConfig.llm_device}
             onChange={e => void updateConfig({ llm_device: e.target.value })}
             className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
@@ -313,11 +317,13 @@ export function FlashVsrCardEmbedded({
   servicesConfig: ServicesConfig
   updateConfig: (patch: Partial<ServicesConfig>) => Promise<void>
 }) {
+  const uid = useId()
   return (
     <>
       <div>
-        <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">FlashVSR Model Variant</label>
+        <label htmlFor={`${uid}-flashvsr-model-variant`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">FlashVSR Model Variant</label>
         <select
+          id={`${uid}-flashvsr-model-variant`}
           value={servicesConfig.flashvsr_mode ?? 1}
           onChange={e => updateConfig({ flashvsr_mode: Number(e.target.value) })}
           className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
@@ -337,10 +343,11 @@ export function FlashVsrCardEmbedded({
 
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label className="text-xs text-text-muted uppercase tracking-wider">FlashVSR Sparse Attention Top-K</label>
+          <label htmlFor={`${uid}-flashvsr-topk`} className="text-xs text-text-muted uppercase tracking-wider">FlashVSR Sparse Attention Top-K</label>
           <span className="text-xs text-text-secondary">{(servicesConfig.flashvsr_topk_ratio ?? 0).toFixed(2)}</span>
         </div>
         <input
+          id={`${uid}-flashvsr-topk`}
           type="range"
           min={0}
           max={4}
@@ -354,8 +361,9 @@ export function FlashVsrCardEmbedded({
       </div>
 
       <div>
-        <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">FlashVSR Sparse Attention Backend</label>
+        <label htmlFor={`${uid}-flashvsr-backend`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">FlashVSR Sparse Attention Backend</label>
         <select
+          id={`${uid}-flashvsr-backend`}
           value={servicesConfig.flashvsr_backend || 'auto'}
           onChange={e => updateConfig({ flashvsr_backend: e.target.value })}
           className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"

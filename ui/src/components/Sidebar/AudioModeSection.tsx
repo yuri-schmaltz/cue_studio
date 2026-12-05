@@ -260,9 +260,9 @@ export function AudioModeSection() {
           the audio track from video via ffmpeg before storing as WAV. */}
       {!isAudioOnly && needsAudioUpload && (
         <div>
-          <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+          <div className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
             Audio File
-          </label>
+          </div>
           <FileUploadZone
             label={uploading ? 'Uploading...' : 'Drop audio or video (audio will be extracted)'}
             accept=".wav,.mp3,.flac,.ogg,.m4a,.mp4,.mov,.mkv,.webm,.avi,.m4v"
@@ -302,9 +302,9 @@ export function AudioModeSection() {
       {/* Non-TTS: Video guide upload (control video for soundtrack) */}
       {!isAudioOnly && needsVideoGuideUpload && (
         <div>
-          <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+          <div className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
             Control Video
-          </label>
+          </div>
           <FileUploadZone
             label={uploading ? 'Uploading...' : 'Drop video file (.mp4)'}
             accept=".mp4,.webm,.mkv"

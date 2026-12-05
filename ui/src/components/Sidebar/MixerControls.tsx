@@ -144,9 +144,9 @@ export function MixerControls() {
     <div className="space-y-3">
       {/* Base Track */}
       <div>
-        <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+        <span className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
           Base Track <span className="normal-case text-text-muted">(full duration)</span>
-        </label>
+        </span>
         <FileUploadZone
           label="Drop base audio (.wav, .mp3)"
           accept=".wav,.mp3,.flac,.ogg,.m4a"
@@ -177,9 +177,9 @@ export function MixerControls() {
       {/* Overlay Tracks */}
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label className="text-xs text-text-muted uppercase tracking-wider">
+          <span className="text-xs text-text-muted uppercase tracking-wider">
             Overlay Tracks
-          </label>
+          </span>
           <button
             onClick={() => setOverlays(prev => [...prev, { ...emptyTrack(), volume: 30 }])}
             className="flex items-center gap-1 text-2xs text-accent-blue hover:text-accent-blue/80 transition-colors"

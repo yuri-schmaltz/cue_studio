@@ -49,6 +49,7 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
   const modal = useRef<HTMLDialogElement>(null)
   const filenameInput = useRef<HTMLInputElement>(null)
   const filenameId = useId()
+  const uid = useId()
   const visible = open && Boolean(project)
   const exportJobId = useEditorStore(state => state.exportJobId)
   const exportProgress = useEditorStore(state => state.exportProgress)
@@ -147,7 +148,7 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-2xs font-medium uppercase tracking-wider text-text-muted">Resolution</label>
+                <div className="text-2xs font-medium uppercase tracking-wider text-text-muted">Resolution</div>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
                   {RESOLUTIONS.map(option => (
                     <button
@@ -166,8 +167,9 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-1.5">
-                  <label className="text-2xs font-medium uppercase tracking-wider text-text-muted">Frame rate</label>
+                  <label htmlFor={`${uid}-frame-rate`} className="text-2xs font-medium uppercase tracking-wider text-text-muted">Frame rate</label>
                   <select
+                    id={`${uid}-frame-rate`}
                     value={String(project.export.frame_rate)}
                     onChange={event => setExportSettings({
                       frame_rate: event.target.value === 'project'
@@ -183,8 +185,9 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-2xs font-medium uppercase tracking-wider text-text-muted">Codec</label>
+                  <label htmlFor={`${uid}-codec`} className="text-2xs font-medium uppercase tracking-wider text-text-muted">Codec</label>
                   <select
+                    id={`${uid}-codec`}
                     value={project.export.codec}
                     onChange={event => setExportSettings({ codec: event.target.value as EditorExportSettings['codec'] })}
                     className="w-full rounded-lg border border-border bg-bg-tertiary px-2.5 py-2 text-2xs text-text-primary outline-none focus:border-accent-blue/60"
@@ -195,8 +198,9 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-2xs font-medium uppercase tracking-wider text-text-muted">Encoder</label>
+                  <label htmlFor={`${uid}-encoder`} className="text-2xs font-medium uppercase tracking-wider text-text-muted">Encoder</label>
                   <select
+                    id={`${uid}-encoder`}
                     value={project.export.encoder || 'auto'}
                     onChange={event => setExportSettings({ encoder: event.target.value as EditorExportSettings['encoder'] })}
                     className="w-full rounded-lg border border-border bg-bg-tertiary px-2.5 py-2 text-2xs text-text-primary outline-none focus:border-accent-blue/60"
@@ -213,7 +217,7 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-2xs font-medium uppercase tracking-wider text-text-muted">Quality</label>
+                <div className="text-2xs font-medium uppercase tracking-wider text-text-muted">Quality</div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {QUALITY.map(option => (
                     <button
@@ -255,8 +259,9 @@ export function EditorExportDialog({ open, onClose }: { open: boolean; onClose: 
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-2xs font-medium uppercase tracking-wider text-text-muted">AI upscale</label>
+                  <label htmlFor={`${uid}-ai-upscale`} className="text-2xs font-medium uppercase tracking-wider text-text-muted">AI upscale</label>
                   <select
+                    id={`${uid}-ai-upscale`}
                     value={project.export.spatial_upsampling || ''}
                     onChange={event => setExportSettings({ spatial_upsampling: event.target.value as EditorUpscaleMethod })}
                     className="w-full rounded-lg border border-border bg-bg-secondary px-2.5 py-2 text-2xs text-text-primary outline-none focus:border-accent-blue/60"

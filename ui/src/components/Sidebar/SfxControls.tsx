@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useId } from 'react'
 import { useStore } from '../../stores/useStore'
 import { FileUploadZone } from '../shared/FileUploadZone'
 import * as api from '../../api/client'
@@ -8,6 +8,7 @@ import * as api from '../../api/client'
  * User can optionally upload a video clip, plus prompt/neg prompt and duration.
  */
 export function SfxControls() {
+  const uid = useId()
   const params = useStore(s => s.params)
   const setParam = useStore(s => s.setParam)
   const durationSeconds = useStore(s => s.durationSeconds)
@@ -54,9 +55,9 @@ export function SfxControls() {
     <div className="space-y-3">
       {/* Video clip upload (optional) */}
       <div>
-        <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+        <div className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
           Video Clip <span className="normal-case text-text-muted">(optional)</span>
-        </label>
+        </div>
         <FileUploadZone
           label={uploading ? 'Uploading...' : 'Drop video to generate matching audio'}
           accept=".mp4,.webm,.avi,.mov,.mkv"
@@ -76,10 +77,11 @@ export function SfxControls() {
       {!restoredVideoFilename && (
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs text-text-muted uppercase tracking-wider">Duration</label>
+            <label htmlFor={`${uid}-duration`} className="text-xs text-text-muted uppercase tracking-wider">Duration</label>
             <span className="text-xs text-text-secondary">{Math.min(durationSeconds, 20)}s</span>
           </div>
           <input
+            id={`${uid}-duration`}
             type="range"
             min={1}
             max={20}
@@ -92,10 +94,11 @@ export function SfxControls() {
 
       {/* SFX Prompt */}
       <div>
-        <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+        <label htmlFor={`${uid}-sound-description`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
           Sound Description
         </label>
         <textarea
+          id={`${uid}-sound-description`}
           value={sfxPrompt}
           onChange={e => setParam('MMAudio_prompt' as keyof typeof params, e.target.value)}
           placeholder="e.g. rain falling on roof, distant thunder, birds chirping"
@@ -107,10 +110,11 @@ export function SfxControls() {
 
       {/* Negative prompt */}
       <div>
-        <label className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+        <label htmlFor={`${uid}-negative-prompt`} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
           Negative Prompt
         </label>
         <input
+          id={`${uid}-negative-prompt`}
           type="text"
           value={sfxNegPrompt}
           onChange={e => setParam('MMAudio_neg_prompt' as keyof typeof params, e.target.value)}
@@ -122,12 +126,13 @@ export function SfxControls() {
       {/* Text prompt weight */}
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label className="text-xs text-text-muted uppercase tracking-wider">
+          <label htmlFor={`${uid}-prompt-strength`} className="text-xs text-text-muted uppercase tracking-wider">
             Prompt Strength
           </label>
           <span className="text-xs text-text-secondary">{textWeight.toFixed(1)}x</span>
         </div>
         <input
+          id={`${uid}-prompt-strength`}
           type="range"
           min={0}
           max={5}

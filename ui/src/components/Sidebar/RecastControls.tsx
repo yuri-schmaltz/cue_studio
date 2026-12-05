@@ -1,4 +1,4 @@
-import { useRef, useCallback, useState } from 'react'
+import { useId, useRef, useCallback, useState } from 'react'
 import { Upload, X, UserRoundPen, Loader2, Eye, Plus } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import type { RecastCharacterMapping } from '../../types'
@@ -55,6 +55,7 @@ export function RecastControls() {
   const useRelighting = useStore(s => s.editRecastUseRelighting)
   const resolutionProfile = useStore(s => s.editRecastResolutionProfile)
 
+  const uid = useId()
   const [previewImg, setPreviewImg] = useState<string | null>(null)
   const [previewState, setPreviewState] = useState<'idle' | 'loading' | 'found' | 'notfound' | 'error'>('idle')
   const [previewMatch, setPreviewMatch] = useState<{ matched: number; requested: number } | null>(null)
@@ -303,8 +304,9 @@ export function RecastControls() {
               </div>
 
               <div>
-                <label className="text-2xs text-text-muted block mb-0.5">Who to replace</label>
+                <label htmlFor={`${uid}-target-${mappingIndex}`} className="text-2xs text-text-muted block mb-0.5">Who to replace</label>
                 <input
+                  id={`${uid}-target-${mappingIndex}`}
                   type="text"
                   value={mapping.target}
                   onChange={event => updateMapping(mappingIndex, { target: event.target.value })}
@@ -322,7 +324,7 @@ export function RecastControls() {
               </div>
 
               <div>
-                <label className="text-2xs text-text-muted block mb-0.5">Replacement image</label>
+                <span className="text-2xs text-text-muted block mb-0.5">Replacement image</span>
                 {!mapping.refPath ? (
                   <label className="block border border-dashed border-border rounded p-3 text-center cursor-pointer hover:border-accent-blue/50 hover:bg-bg-hover/30">
                     <Upload size={15} className="mx-auto mb-1 text-text-muted" />

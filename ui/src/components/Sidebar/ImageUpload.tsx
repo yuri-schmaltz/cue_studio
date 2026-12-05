@@ -1,8 +1,9 @@
-import { useCallback } from 'react'
+import { useCallback, useId } from 'react'
 import { Upload, X } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 
 export function ImageUpload() {
+  const uid = useId()
   const { startImage, endImage, setStartImage, setEndImage } = useStore()
   const supportsEndFrame = useStore(s => s.modelOptions?.supports_end_frame ?? false)
   const strengthLabel = useStore(s => s.modelOptions?.input_video_strength_label ?? '')
@@ -55,10 +56,11 @@ export function ImageUpload() {
       {strengthLabel && startImage && (
         <div className="space-y-1">
           <div className="flex items-center justify-between">
-            <label className="text-xs text-text-secondary">Image Strength</label>
+            <label htmlFor={`${uid}-image-strength`} className="text-xs text-text-secondary">Image Strength</label>
             <span className="text-xs text-text-muted tabular-nums">{inputVideoStrength.toFixed(2)}</span>
           </div>
           <input
+            id={`${uid}-image-strength`}
             type="range"
             min={0}
             max={1}

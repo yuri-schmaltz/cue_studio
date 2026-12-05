@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- Director imports the shared H3 duration helpers */
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Lock, Save, Unlock } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import {
@@ -430,6 +430,7 @@ export function DurationSlider() {
 
 /** Exposed for Advanced Settings popup */
 export function WindowSettings() {
+  const uid = useId()
   const studioDuration = useStore(s => s.durationSeconds)
   const generationMode = useStore(s => s.generationMode)
   const editSubMode = useStore(s => s.editSubMode)
@@ -652,10 +653,11 @@ export function WindowSettings() {
       {supportsSlidingWindows && showSlidingWindow && overlapStep > 0 && (!omniReferenceSequence || nativeOmniContinuation) && (
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <label className="text-xs text-text-muted uppercase tracking-wider">Window Overlap</label>
+            <label htmlFor={`${uid}-window-overlap`} className="text-xs text-text-muted uppercase tracking-wider">Window Overlap</label>
             <span className="text-xs text-text-secondary">{overlap}f ({formatSeconds(overlapSeconds)})</span>
           </div>
           <input
+            id={`${uid}-window-overlap`}
             type="range"
             min={overlapMin}
             max={overlapMax}

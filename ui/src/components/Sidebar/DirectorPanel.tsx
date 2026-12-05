@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { DirectorTimelineIconButton } from './DirectorTimelineEditor'
-import { useState, useCallback, useRef, useMemo, useEffect } from 'react'
+import { useId, useState, useCallback, useRef, useMemo, useEffect } from 'react'
 import { Upload, Loader2, Music, Zap, RotateCcw, X, ChevronRight, ImageIcon, Play } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import { speakerImageSrc } from '../../lib/speakerImage'
@@ -95,6 +95,7 @@ function ClipImageThumbnail({ file, clipIndex, sizeClass = "aspect-square rounde
 }
 
 export function DirectorPanel() {
+  const uid = useId()
   const step = useStore(s => s.directorStep)
   const loading = useStore(s => s.directorLoading)
   // See DirectorChat.tsx for full rationale — sub-status set by the
@@ -427,12 +428,13 @@ export function DirectorPanel() {
         <div className="space-y-3">
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs text-text-muted uppercase tracking-wider">Cut Speed</label>
+              <label htmlFor={`${uid}-cut-speed`} className="text-xs text-text-muted uppercase tracking-wider">Cut Speed</label>
               <span className="text-xs text-text-secondary">
                 {(localBias ?? energyBias) > 0 ? '+' : ''}{localBias ?? energyBias}
               </span>
             </div>
             <input
+              id={`${uid}-cut-speed`}
               type="range"
               min={-2}
               max={2}
@@ -563,7 +565,7 @@ export function DirectorPanel() {
 
           {/* Reference image upload */}
           <div>
-            <label className="text-xs text-text-muted uppercase tracking-wider block mb-1">Reference Photo</label>
+            <span className="text-xs text-text-muted uppercase tracking-wider block mb-1">Reference Photo</span>
             {referenceImage && refImagePreview ? (
               <div className="relative inline-block">
                 <img
@@ -602,7 +604,7 @@ export function DirectorPanel() {
           {speakers.length >= 1 && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs text-text-muted uppercase tracking-wider block">Speakers Detectados</label>
+                <span className="text-xs text-text-muted uppercase tracking-wider block">Speakers Detectados</span>
                 <span className="text-3xs text-text-muted">{speakers.length} {speakers.length === 1 ? 'voz' : 'vozes'}</span>
               </div>
               <div className="space-y-2">
@@ -700,8 +702,9 @@ export function DirectorPanel() {
             </div>
           )}
 
-          <label className="text-xs text-text-muted uppercase tracking-wider block">Scene & Characters</label>
+          <label htmlFor={`${uid}-scene-characters`} className="text-xs text-text-muted uppercase tracking-wider block">Scene & Characters</label>
           <textarea
+            id={`${uid}-scene-characters`}
             value={sceneDescription}
             onChange={e => setSceneDescription(e.target.value)}
             placeholder={speakers.length >= 2
@@ -729,7 +732,7 @@ export function DirectorPanel() {
       {step === 'review' && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-xs text-text-muted uppercase tracking-wider">Start Image Prompts</label>
+            <span className="text-xs text-text-muted uppercase tracking-wider">Start Image Prompts</span>
             <button
               onClick={planPrompts}
               disabled={loading}
@@ -793,7 +796,7 @@ export function DirectorPanel() {
       {/* Step 5: Generate per-clip start images */}
       {step === 'generate_images' && (
         <div className="space-y-3">
-          <label className="text-xs text-text-muted uppercase tracking-wider block">Generating Start Images</label>
+          <span className="text-xs text-text-muted uppercase tracking-wider block">Generating Start Images</span>
 
           {/* Progress */}
           {imageGenProgress && (
@@ -869,7 +872,7 @@ export function DirectorPanel() {
       {step === 'review_video' && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="text-xs text-text-muted uppercase tracking-wider">Video Prompts</label>
+            <span className="text-xs text-text-muted uppercase tracking-wider">Video Prompts</span>
             <button
               onClick={planVideoPrompts}
               disabled={loading}

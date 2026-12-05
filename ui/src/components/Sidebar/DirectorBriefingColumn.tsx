@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useMemo, useEffect } from 'react'
+import { useId, useState, useCallback, useRef, useMemo, useEffect } from 'react'
 import { Upload, Loader2, Music, RotateCcw, Check, X, ChevronRight, ChevronDown, ImageIcon, Play, Pause, Send, Users, FileText, ListVideo, Sparkles, Film, Wand2 } from 'lucide-react'
 import { useStore, directorModelUsesFixedMediaStrength, resolveResolution, getModelMode } from '../../stores/useStore'
 import { BriefingHistoryControls } from '../Director/BriefingHistoryControls'
@@ -1426,10 +1426,10 @@ function CharacterNaming({
 
   return (
     <div>
-      <label className="text-xs text-text-muted uppercase tracking-wider block mb-1.5">
+      <span className="text-xs text-text-muted uppercase tracking-wider block mb-1.5">
         <Users size={10} className="inline mr-1" />
         Name the Characters
-      </label>
+      </span>
       <div className="space-y-1.5">
         {characters.map((char, i) => (
           <div key={i} className="flex items-center gap-1.5">
@@ -1868,6 +1868,7 @@ function DirectorReferenceInputs({
 }
 
 function DirectorAdvancedAccordion() {
+  const uid = useId()
   const [open, setOpen] = useState(false)
   const videoModel = useStore(s => s.selectedModelPerMode.video || 'ltx2_22B_distilled_1_1')
   const videoStepsByModel = useStore(s => s.directorVideoInferenceStepsByModel)
@@ -2044,8 +2045,9 @@ function DirectorAdvancedAccordion() {
 
           {shotImageSupport && shotImageSupport !== 'required' && (
             <div className="space-y-1 pt-1">
-              <label className="text-xs text-text-secondary block">Shot image guidance</label>
+              <label htmlFor={`${uid}-shot-image-guidance`} className="text-xs text-text-secondary block">Shot image guidance</label>
               <select
+                id={`${uid}-shot-image-guidance`}
                 value={shotImageGuidance}
                 onChange={e => setShotImageGuidance(e.target.value as DirectorShotImageGuidance)}
                 className="w-full bg-bg-tertiary border border-border rounded-lg px-2 py-1 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
@@ -2074,8 +2076,9 @@ function DirectorAdvancedAccordion() {
             <div className="text-2xs text-text-muted uppercase tracking-wider">Image</div>
 
             <div>
-              <label className="text-xs text-text-secondary block mb-1">Upsampling</label>
+              <label htmlFor={`${uid}-img-upsampling`} className="text-xs text-text-secondary block mb-1">Upsampling</label>
               <select
+                id={`${uid}-img-upsampling`}
                 value={imgUpsampling}
                 onChange={e => setImgUpsampling(e.target.value)}
                 className="w-full bg-bg-tertiary border border-border rounded-lg px-2 py-1 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
@@ -2091,10 +2094,11 @@ function DirectorAdvancedAccordion() {
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs text-text-secondary">Film grain</label>
+                <label htmlFor={`${uid}-img-grain`} className="text-xs text-text-secondary">Film grain</label>
                 <span className="text-2xs text-text-muted tabular-nums">{imgGrain.toFixed(2)}</span>
               </div>
               <input
+                id={`${uid}-img-grain`}
                 type="range" min={0} max={1} step={0.01} value={imgGrain}
                 onChange={e => setImgGrain(parseFloat(e.target.value))}
                 className="w-full"
@@ -2105,10 +2109,11 @@ function DirectorAdvancedAccordion() {
               {imgGrain > 0 && (
                 <div className="mt-1.5">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-2xs text-text-muted">Grain saturation</label>
+                    <label htmlFor={`${uid}-img-grain-sat`} className="text-2xs text-text-muted">Grain saturation</label>
                     <span className="text-2xs text-text-muted tabular-nums">{imgGrainSat.toFixed(2)}</span>
                   </div>
                   <input
+                    id={`${uid}-img-grain-sat`}
                     type="range" min={0} max={1} step={0.01} value={imgGrainSat}
                     onChange={e => setImgGrainSat(parseFloat(e.target.value))}
                     className="w-full"
@@ -2185,9 +2190,10 @@ function DirectorAdvancedAccordion() {
               && (nativeShotChoices.length > 0 || activeDirectorVideoOptions?.sliding_window) && (
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="text-xs text-text-secondary">Maximum planned shot</label>
+                  <label htmlFor={`${uid}-max-shot`} className="text-xs text-text-secondary">Maximum planned shot</label>
                   {nativeShotChoices.length > 0 ? (
                     <select
+                      id={`${uid}-max-shot`}
                       value={manualMaxShotFrames ?? ''}
                       onChange={event => setMaxShotFrames(
                         videoModel,
@@ -2232,8 +2238,9 @@ function DirectorAdvancedAccordion() {
             )}
 
             <div>
-              <label className="text-xs text-text-secondary block mb-1">Upsampling</label>
+              <label htmlFor={`${uid}-vid-upsampling`} className="text-xs text-text-secondary block mb-1">Upsampling</label>
               <select
+                id={`${uid}-vid-upsampling`}
                 value={vidUpsampling}
                 onChange={e => setVidUpsampling(e.target.value)}
                 className="w-full bg-bg-tertiary border border-border rounded-lg px-2 py-1 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
@@ -2249,10 +2256,11 @@ function DirectorAdvancedAccordion() {
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs text-text-secondary">Film grain</label>
+                <label htmlFor={`${uid}-vid-grain`} className="text-xs text-text-secondary">Film grain</label>
                 <span className="text-2xs text-text-muted tabular-nums">{vidGrain.toFixed(2)}</span>
               </div>
               <input
+                id={`${uid}-vid-grain`}
                 type="range" min={0} max={1} step={0.01} value={vidGrain}
                 onChange={e => setVidGrain(parseFloat(e.target.value))}
                 className="w-full"
@@ -2263,10 +2271,11 @@ function DirectorAdvancedAccordion() {
               {vidGrain > 0 && (
                 <div className="mt-1.5">
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-2xs text-text-muted">Grain saturation</label>
+                    <label htmlFor={`${uid}-vid-grain-sat`} className="text-2xs text-text-muted">Grain saturation</label>
                     <span className="text-2xs text-text-muted tabular-nums">{vidGrainSat.toFixed(2)}</span>
                   </div>
                   <input
+                    id={`${uid}-vid-grain-sat`}
                     type="range" min={0} max={1} step={0.01} value={vidGrainSat}
                     onChange={e => setVidGrainSat(parseFloat(e.target.value))}
                     className="w-full"
@@ -2277,12 +2286,13 @@ function DirectorAdvancedAccordion() {
 
             {activeDirectorVideoOptions?.self_refiner === true && <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs text-text-secondary">Self refiner</label>
+                <label htmlFor={`${uid}-vid-self-refiner`} className="text-xs text-text-secondary">Self refiner</label>
                 <span className="text-2xs uppercase tracking-wider text-text-muted bg-bg-tertiary border border-border rounded px-1 py-px">
                   Experimental
                 </span>
               </div>
               <select
+                id={`${uid}-vid-self-refiner`}
                 value={vidSelfRefiner}
                 onChange={e => setVidSelfRefiner(Number(e.target.value))}
                 className="w-full bg-bg-tertiary border border-border rounded-lg px-2 py-1 text-xs text-text-primary focus:outline-none focus:border-accent-blue"
@@ -2673,6 +2683,7 @@ export function DirectorGenerationOptions({ embedded = false }: { embedded?: boo
  *  setDirectorNegativePrompt so reopening the project picks up the
  *  same prompt. */
 function DirectorNegativePromptField() {
+  const uid = useId()
   const negativePrompt = useStore(s => s.directorNegativePrompt)
   const setNegativePrompt = useStore(s => s.directorSetNegativePrompt)
   const generateNegativePrompt = useStore(s => s.directorGenerateNegativePrompt)
@@ -2696,7 +2707,7 @@ function DirectorNegativePromptField() {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <label className="text-2xs text-text-muted uppercase tracking-wider font-semibold">
+        <label htmlFor={`${uid}-negative-prompt`} className="text-2xs text-text-muted uppercase tracking-wider font-semibold">
           Negative prompt
         </label>
         <button
@@ -2715,6 +2726,7 @@ function DirectorNegativePromptField() {
         </button>
       </div>
       <textarea
+        id={`${uid}-negative-prompt`}
         value={draft}
         onChange={e => setDraft(e.target.value)}
         onBlur={onBlur}
@@ -3085,7 +3097,7 @@ export function ImageGenView({
   const loraWarnings = useStore(s => s.pipelineStatus?.lora_warnings) || []
   return (
     <div className="space-y-3">
-      <label className="text-xs text-text-muted uppercase tracking-wider block">Generating Start Images</label>
+      <span className="text-xs text-text-muted uppercase tracking-wider block">Generating Start Images</span>
 
       {loraWarnings.length > 0 && (
         <div className="space-y-1.5">
@@ -3297,7 +3309,7 @@ export function VideoPromptsReview({
   return (
     <div className="flex-1 flex flex-col min-h-0 space-y-2">
       <div className="flex items-center justify-between shrink-0">
-        <label className="text-xs text-text-muted uppercase tracking-wider">Video Prompts</label>
+        <span className="text-xs text-text-muted uppercase tracking-wider">Video Prompts</span>
         <button
           onClick={planVideoPrompts}
           disabled={loading}

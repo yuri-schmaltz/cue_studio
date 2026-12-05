@@ -44,7 +44,7 @@ function DirectorPresetPicker({ mode, modelType }: { mode: 'image' | 'video'; mo
 
   return (
     <div className="mb-2">
-      <label className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">Presets</label>
+      <span className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">Presets</span>
       <div className="flex flex-wrap gap-1">
         {modePresets.map(p => (
           <button
@@ -329,7 +329,7 @@ export function DirectorLoraSelector({ mode, modelType }: {
       {/* Header — the Recipes / Browse actions live in the accordion
           header above, so this row only carries the sort toggle. */}
       <div className="flex items-center justify-between mb-1.5">
-        <label className="text-2xs text-text-muted uppercase tracking-wider">LoRAs</label>
+        <span className="text-2xs text-text-muted uppercase tracking-wider">LoRAs</span>
         <LoraSortToggle sort={sortMode} onChange={setSortSticky} />
       </div>
 

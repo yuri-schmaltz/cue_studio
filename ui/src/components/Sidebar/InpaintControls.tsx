@@ -1,10 +1,11 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useId } from 'react'
 import { Upload, X, Eye, AlertTriangle, Download } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import { VideoTimelineSelector } from '../shared/VideoTimelineSelector'
 import * as api from '../../api/client'
 
 export function InpaintControls() {
+  const uid = useId()
   const editVideoFile = useStore(s => s.editVideoFile)
   const editVideoPath = useStore(s => s.editVideoPath)
   const editVideoUrl = useStore(s => s.editVideoUrl)
@@ -212,10 +213,11 @@ export function InpaintControls() {
 
       {/* SAM Target — what to segment */}
       <div>
-        <label className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">
+        <label htmlFor={`${uid}-sam-target`} className="text-2xs text-text-muted uppercase tracking-wider mb-1 block">
           What to select <span className="normal-case text-text-muted">(for SAM segmentation)</span>
         </label>
         <input
+          id={`${uid}-sam-target`}
           type="text"
           value={samTarget}
           onChange={e => setSamTarget(e.target.value)}
@@ -257,10 +259,11 @@ export function InpaintControls() {
         <div className="space-y-3 pl-2 border-l border-border/50">
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-2xs text-text-muted uppercase tracking-wider">Prompt Strength</label>
+              <label htmlFor={`${uid}-prompt-strength`} className="text-2xs text-text-muted uppercase tracking-wider">Prompt Strength</label>
               <span className="text-2xs text-text-secondary">{promptStrength.toFixed(1)}</span>
             </div>
             <input
+              id={`${uid}-prompt-strength`}
               type="range"
               min={1.0} max={7.0} step={0.5}
               value={promptStrength}
@@ -274,10 +277,11 @@ export function InpaintControls() {
           </div>
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-2xs text-text-muted uppercase tracking-wider">Retake Strength</label>
+              <label htmlFor={`${uid}-retake-strength`} className="text-2xs text-text-muted uppercase tracking-wider">Retake Strength</label>
               <span className="text-2xs text-text-secondary">{retakeStrength.toFixed(2)}</span>
             </div>
             <input
+              id={`${uid}-retake-strength`}
               type="range"
               min={0.1} max={1.0} step={0.05}
               value={retakeStrength}
