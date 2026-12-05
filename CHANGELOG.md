@@ -1,5 +1,12 @@
 # Cue Studio Changelog
 
+- 05/12 (CI e rastreabilidade): a CI do `66ab73d` estava vermelha em dois jobs desde 28/11.
+  - **Job `runtime-locks`:** `scripts/verify_runtime_locks.py` precisa de `packaging` e o job não instalava dependências (`ModuleNotFoundError`). `packaging==26.3` — mesmo pino dos locks de runtime — foi declarado em `app/requirements-ci.txt` e o job passou a instalar o arquivo canônico.
+  - **Job `guard` (8 testes):** o JSON do `loudnorm` era lido com `json.loads(stderr[stderr.rfind('{'):])`, o que quebra com `JSONDecodeError: Extra data` em builds de FFmpeg que imprimem o trailer de muxing depois do bloco. O novo `parse_loudnorm_payload` (`app/services/reference_acceptance.py`) decodifica a partir de um `{` candidato e ignora o texto seguinte, preservando a rejeição de stems sem nível mensurável.
+  - **Rastreabilidade:** os recibos de 25/11 citam commits de checkouts de validação nunca publicados; `tests/test_release_receipt_provenance.py` falha se um recibo novo citar commit ausente do repositório.
+- 25/11 (estabilização): sentinela GPU do musical, unificação das dependências de CI em `app/requirements-ci.txt`, monitor de upstream do H3 Turbo e correções de remontagem/reparo do Director. Evidências em `docs/CURRENT_STATE.md`.
+- 28/11: dados e verificador da sentinela do musical (`scripts/check_musical_master.py`).
+
 - 16/11 (E1–E3): concluídas as entregas E1, E2 e E3 de `docs/PLANO_OTIMIZACAO_PRODUCAO.md`:
   - **E1 (F3, F4, F1):** diagnóstico acionável com sanitização de credenciais e distinção GPU VRAM OOM vs Host RAM OOM (`app/services/error_diagnostics.py`, `DirectorErrorBanner.tsx`, `WizardPage.tsx`); correção raiz da perda de quadros 73→69/71 no mux H.264/AAC (`apad` em `app/shared/utils/audio_video.py` e preservação do frame 0 para `image_start` em `app/wgp.py`), recibos `.validation.json` e quarentena `.failed.*.mp4` preservando takes aprovados (`app/services/media_publication.py`); retomada e reparo seletivo com assinaturas de insumos e endpoint `/api/v1/director/pipelines/{pid}/repair/preview` (`app/services/director_pipeline.py`).
   - **E2 (F2, F5):** detecção de GPU NVIDIA no Linux e auto-instalação da build CUDA 12.8 do `llama-server` (`b12359` + `cudart`), elevando o Gemma 4 E4B na RTX 3060 de `10,18 tok/s` (CPU) para `56,55–73,47 tok/s` (CUDA, `34/34` camadas) e reduzindo o planejamento de 3s de `60,57 s` para `11,09 s` (-81,7%); isolamento de prefix cache por projeto e gestor de ciclo de vida de VRAM por etapa (`app/services/model_lifecycle.py`, `/api/v1/system/vram-lifecycle`).

@@ -14,6 +14,27 @@ ARTISTIC_DIMENSIONS = (
 )
 
 
+def parse_loudnorm_payload(stderr: str) -> dict:
+    """Extract the ``loudnorm`` measurement block from ffmpeg's stderr.
+
+    The block is not reliably the last thing ffmpeg writes: some builds print
+    the muxing/progress trailer after it, so slicing from the last ``{`` to the
+    end of the string raises ``JSONDecodeError: Extra data``. Decoding from a
+    candidate ``{`` and ignoring whatever follows keeps both layouts working,
+    and scanning backwards still prefers the measurement over any earlier
+    JSON-looking text in the log.
+    """
+    decoder = json.JSONDecoder()
+    for start in reversed([index for index, char in enumerate(stderr) if char == '{']):
+        try:
+            payload, _ = decoder.raw_decode(stderr, start)
+        except ValueError:
+            continue
+        if isinstance(payload, dict) and 'input_i' in payload:
+            return payload
+    raise ValueError('ffmpeg reported no loudness measurement')
+
+
 def run_media(args: list[str]) -> subprocess.CompletedProcess:
     result = subprocess.run(args, capture_output=True, text=True, timeout=600)
     if result.returncode:
@@ -97,7 +118,7 @@ def validate_master(path: Path, expected: dict) -> dict:
         'ffmpeg', '-hide_banner', '-i', str(path), '-vn',
         '-af', 'loudnorm=I=-16:TP=-1:LRA=11:print_format=json', '-f', 'null', '-',
     ]).stderr
-    loudness = json.loads(measured[measured.rfind('{'):])
+    loudness = parse_loudnorm_payload(measured)
     integrated = float(loudness['input_i'])
     peak = float(loudness['input_tp'])
     criteria = expected['criteria']

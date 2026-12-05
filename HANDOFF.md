@@ -1,3 +1,12 @@
+## CI e rastreabilidade — 05/12/2026
+
+A CI do `66ab73d` (28/11) estava vermelha em dois jobs. Detalhes e evidências em [estado atual](docs/CURRENT_STATE.md#ci-e-rastreabilidade--05122026).
+
+- Job `runtime-locks`: `packaging==26.3` declarado em `app/requirements-ci.txt` e job passou a instalar o arquivo canônico.
+- Job `guard`: `parse_loudnorm_payload` em `app/services/reference_acceptance.py` substitui o parse frágil do JSON do `loudnorm` em `reference_mix.py` e `reference_acceptance.py`; os 8 testes que falhavam passam com FFmpeg 7.0.2.
+- Rastreabilidade: os recibos de 25/11 citam commits de checkouts de validação que nunca foram publicados; `tests/test_release_receipt_provenance.py` impede que a lacuna cresça.
+- P1·4 (CLI) continua adiado pela política de escrita; P1·5, P2·7 e E1/E2/E4 continuam dependendo de GPU e do GitHub.
+
 ## Estabilização em 25/11/2026
 
 O plano ativo, com a ordem de aceite e os vínculos entre evidências, está em [diagnóstico e plano](_reversa_forward/diagnostico-e-plano-2026-11-25.md). Os resultados desta rodada estão em [estado atual](docs/CURRENT_STATE.md#estabilização-local-em-25112026).

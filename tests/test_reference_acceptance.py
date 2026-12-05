@@ -4,9 +4,54 @@ import wave
 import pytest
 
 from app.services.reference_acceptance import (
-    ARTISTIC_DIMENSIONS, file_hash, run_media, run_media_bytes,
-    validate_creative_review, validate_master, validate_pcm,
+    ARTISTIC_DIMENSIONS, file_hash, parse_loudnorm_payload, run_media,
+    run_media_bytes, validate_creative_review, validate_master, validate_pcm,
 )
+
+
+LOUDNORM_BLOCK = """{
+\t"input_i" : "-21.75",
+\t"input_tp" : "-21.07",
+\t"input_lra" : "0.00",
+\t"input_thresh" : "-31.75",
+\t"output_i" : "-16.00"
+}"""
+
+
+def test_loudnorm_payload_survives_a_trailer_after_the_block():
+    """ffmpeg builds differ: some print the muxing trailer after the block.
+
+    Slicing from the last ``{`` to the end of stderr raised
+    ``JSONDecodeError: Extra data`` on every such build, which took the whole
+    reference mix suite down in CI.
+    """
+    stderr = (
+        'Input #0, wav, from bed.wav:\n'
+        f'{LOUDNORM_BLOCK}\n'
+        '[out#0/null @ 0x1] video:0KiB audio:1500KiB global headers:0KiB '
+        'muxing overhead: unknown\n'
+        'size=N/A time=00:00:02.00 bitrate=N/A speed=36.1x\n'
+    )
+    assert parse_loudnorm_payload(stderr)['input_i'] == '-21.75'
+
+
+def test_loudnorm_payload_is_read_when_the_block_is_last():
+    stderr = f'Input #0, wav, from bed.wav:\n{LOUDNORM_BLOCK}\n'
+    assert parse_loudnorm_payload(stderr)['input_tp'] == '-21.07'
+
+
+def test_loudnorm_payload_ignores_earlier_json_and_braces_in_the_trailer():
+    stderr = (
+        '{"probe": {"format": "wav"}}\n'
+        f'{LOUDNORM_BLOCK}\n'
+        'size=N/A {unknown} time=00:00:02.00\n'
+    )
+    assert parse_loudnorm_payload(stderr)['input_i'] == '-21.75'
+
+
+def test_missing_loudnorm_block_is_reported_as_a_measurement_failure():
+    with pytest.raises(ValueError, match='no loudness measurement'):
+        parse_loudnorm_payload('ffmpeg printed nothing useful\n')
 
 
 def review(master):

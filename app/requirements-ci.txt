@@ -94,6 +94,13 @@ triton==3.3.1
 chumpy @ https://github.com/deepbeepmeep/chumpy/releases/download/v0.71/chumpy-0.71-py3-none-any.whl
 smplfitter @ https://github.com/deepbeepmeep/smplfitter/releases/download/v0.2.10/smplfitter-0.2.10-py3-none-any.whl
 
+# --- Tooling -------------------------------------------------------------
+# `scripts/verify_runtime_locks.py` imports app/services/lockfile.py, which
+# parses requirements with `packaging`. It used to arrive only transitively,
+# and the runtime-locks job installs nothing, so the job failed with
+# ModuleNotFoundError. Declared here at the same pin the runtime locks use.
+packaging==26.3
+
 # --- Test runner ---------------------------------------------------------
 pytest==9.1.1
 # The MCP/production/editor suites use `@pytest.mark.asyncio`. Without this

@@ -88,3 +88,22 @@ O `actionlint` identificou um uso inválido de `runner.temp` no ambiente do job 
 A inspeção parcial em `b74b705` conferiu as primeiras 35 tomadas do ensaio integral, cobrindo os primeiros 98 s da faixa. O FFprobe decodificou 2.611 quadros nativos, com cada tomada a 25 fps e o total de quadros previsto pelo modelo. A deriva A/V máxima por tomada foi de 0,019 s. Os 35 tons no centro das tomadas corresponderam à faixa de teste. Os quadros de origem de oito transições mantiveram a personagem e o palco.
 
 O monitor original do ensaio integral recebeu `SIGTERM` enquanto o worker fazia a tomada 37. O worker seguiu no mesmo pipeline. A coleta foi reanexada em processos independentes, sem enviar uma segunda solicitação de geração. A emissão do recibo, a conferência do master e o E3 de `b74b705` foram reprogramados para a conclusão do worker. A amostragem de RAM e VRAM do futuro recibo cobre o período após a reanexação. A lógica de recuperação do recibo passou em um teste com 6.375 quadros sintéticos e os 88 tons da faixa original de teste.
+
+## Atualização em 05/12/2026 — CI do `66ab73d` e rastreabilidade
+
+Base deste documento: `c2cecba`. O `main` avançou para `66ab73d` (28/11), que nunca teve a CI verde: dois jobs do workflow `CI` falharam e ninguém tratou.
+
+| Item do plano | Situação em 05/12 |
+| --- | --- |
+| **P0 · 1** (FFmpeg e locks na CI) | Entregue localmente, mas o job `runtime-locks` do `66ab73d` continuava vermelho: o verificador precisa de `packaging` e o job não instalava nada. Corrigido declarando `packaging==26.3` em `app/requirements-ci.txt` e instalando o arquivo canônico no job. |
+| **P0 · 2** (WebDriver/desktop) | Confirmado no GitHub: o workflow `Linux desktop release checks` passou em `66ab73d`, incluindo os quatro smokes de `.deb` e AppImage. As etapas de atualização a partir de uma execução anterior e de reversão foram puladas por falta de `previous_desktop_run_id`. |
+| **P1 · 3** (remontagem/reparo do Director) | Sem alteração. Segue pendente de revalidação no SHA final do release. |
+| **P1 · 4** (CLI no wheel) | Adiado. `pyproject.toml` e `cli/**` continuam fora dos caminhos autorizados em `.reversa/reversa-config.json`; só o usuário pode liberar. |
+| **P1 · 5** (homologação em SHA limpo) | Preparado, não executado: depende de GPU e de uma execução verde no GitHub. |
+| **P2 · 6 e 8** | Sem alteração; pendente confirmação no GitHub no commit do candidato final. |
+| **P2 · 7** (musical integral, E1/E2/E4) | Sem alteração; o ensaio integral em `b74b705` e as máquinas representativas continuam pendentes. |
+| **P3 · 9** | Sem alteração. |
+
+Correção adicional desta rodada: os 8 testes de `tests/test_reference_mix.py` e `tests/test_reference_acceptance.py` falhavam no `ubuntu-latest` com `JSONDecodeError: Extra data` porque o JSON do `loudnorm` era lido com `json.loads(stderr[stderr.rfind('{'):])` e o FFmpeg do runner imprime o trailer de muxing depois do bloco. `parse_loudnorm_payload` em `app/services/reference_acceptance.py` passou a decodificar a partir de um `{` candidato, ignorando o texto seguinte. Reproduzido com FFmpeg 7.0.2 estático; as duas suítes passam.
+
+Lacuna de rastreabilidade registrada: os recibos de 25/11 (`docs/E3_GPU_ACCEPTANCE_2026-11-25.json`, `docs/E3_GPU_ACCEPTANCE_2026-11-25_7808fc2.json`, `docs/MUSICAL_GPU_SENTINEL_2026-11-25_0978815.json`) foram medidos em checkouts de validação locais (`a2ffafc`, `7808fc2`, `0978815`) que nunca foram publicados — nenhum deles existe em `origin/main`. `tests/test_release_receipt_provenance.py` impede que a lacuna cresça: falha quando um recibo novo cita commit ausente do repositório e mantém explícita, com a razão, a lista dos três históricos. O recibo de 16/11 ainda declara `stage: "E0"`; `scripts/e3_gpu_acceptance.py` já grava `stage="E3"` e recusa um `--out` existente.

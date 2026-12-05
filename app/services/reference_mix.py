@@ -17,13 +17,12 @@ measured above the bed for the mix to be accepted.
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
 import math
 from pathlib import Path
 import tempfile
 import wave
 
-from .reference_acceptance import run_media, run_media_bytes
+from .reference_acceptance import parse_loudnorm_payload, run_media, run_media_bytes
 
 # Absolute anchors per stem role. The narration is the foreground; the bed
 # sits a decade below it, the room tone below the bed, and transient effects
@@ -100,7 +99,7 @@ def measure(path: Path, *, target_lufs: float = PROGRAMME_LUFS,
         '-af', f'loudnorm=I={target_lufs}:TP={target_true_peak}:LRA={LOUDNESS_RANGE}:print_format=json',
         '-f', 'null', '-',
     ]).stderr
-    payload = json.loads(measured[measured.rfind('{'):])
+    payload = parse_loudnorm_payload(measured)
     for key in ('input_i', 'input_tp'):
         if not math.isfinite(float(payload[key])):
             raise ValueError(f"{Path(path).name}: stem carries no measurable level")
@@ -115,7 +114,7 @@ def window_loudness(path: Path, start: float, duration: float) -> float:
         '-af', f'loudnorm=I={PROGRAMME_LUFS}:TP={PROGRAMME_TRUE_PEAK}:LRA={LOUDNESS_RANGE}:print_format=json',
         '-f', 'null', '-',
     ]).stderr
-    payload = json.loads(measured[measured.rfind('{'):])
+    payload = parse_loudnorm_payload(measured)
     return float(payload['input_i'])
 
 
