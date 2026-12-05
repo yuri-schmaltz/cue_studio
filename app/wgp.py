@@ -7419,6 +7419,11 @@ def generate_video(
     # published video. Director uses this to give LTX-2.5 a clearer lip-sync
     # target without replacing the user's music with a vocals-only output.
     audio_conditioning_guide=None,
+    # YuE has no native duration: the song length is the number of segments
+    # times the seconds per segment. Both are optional overrides of the
+    # catalog values and are forwarded only when set.
+    yue_run_n_segments=None,
+    yue_segment_duration=None,
 ):
 
 
@@ -9361,6 +9366,12 @@ def generate_video(
                     **({} if suffix_video_tensor is None else {
                         "input_video_end": suffix_video_tensor,
                         "suffix_frames_count": suffix_frames_count,
+                    }),
+                    # YuE segment knobs. Omitted entirely unless set, because
+                    # other model handlers do not accept these kwargs.
+                    **({} if yue_run_n_segments is None and yue_segment_duration is None else {
+                        "yue_run_n_segments": yue_run_n_segments,
+                        "yue_segment_duration": yue_segment_duration,
                     }),
                 )
                 if gen.get("abort", False):

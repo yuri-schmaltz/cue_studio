@@ -11,6 +11,7 @@ import { buildGenerationPlan, resolvedGenerationPlan } from '../lib/generationPl
 import { addPromptToHistory } from '../lib/promptHistory'
 import { continuationFirstWindowFrames, durationWindowPlan } from '../lib/durationPlanning'
 import { effectiveH3OmniSequenceFrames, normalizeH3ClipFrames, recommendedH3PassProfile, h3SlidingWindowCount, h3OmniSequenceWindowCount } from '../lib/h3Memory'
+import { resolveMusicSegmentPlan } from '../lib/musicSegments'
 
 export function createStudioGenerationSlice(
   set: StoreApi<AppState>['setState'],
@@ -1508,7 +1509,18 @@ export function createStudioGenerationSlice(
           }
         }
         // TTS duration (max duration for the model to generate)
-        if (state.modelOptions?.audio_only) {
+        const segmentPlan = resolveMusicSegmentPlan(
+          state.modelOptions?.music_segment_controls,
+          state.params,
+        )
+        if (segmentPlan) {
+          // Segment-driven music models (YuE) have no duration: submit the
+          // two knobs that decide the length plus the length they produce,
+          // instead of a slider value the pipeline ignores.
+          params.yue_run_n_segments = segmentPlan.segments
+          params.yue_segment_duration = segmentPlan.segmentSeconds
+          params.duration_seconds = segmentPlan.durationSeconds
+        } else if (state.modelOptions?.audio_only) {
           // Prefer the slider's `default` (some TTS models — e.g. DramaBox —
           // set default=0 to mean "auto-derive duration from prompt"); fall
           // back to `max` then 600.

@@ -75,6 +75,27 @@ def _split_lyrics(lyrics: str) -> list[str]:
     return structured_lyrics
 
 
+def stage1_tokens_for_segment(segment_duration: int, codec_fps: int) -> int:
+    """Stage 1 tokens the Stage 2 renderer needs for one whole segment.
+
+    Stage 1 emits two tokens (one per codebook) for every codec frame, and
+    Stage 2 renders in whole segments. A longer segment therefore needs a
+    longer Stage 1 pass, or Stage 2 raises "Increase yue_max_new_tokens" for
+    a knob the Studio does not expose.
+    """
+    return int(segment_duration) * int(codec_fps) * 2
+
+
+def stage1_token_budget(
+    configured_max_new_tokens: int, segment_duration: int, codec_fps: int
+) -> int:
+    """Stage 1 budget that always covers the requested segment length."""
+    return max(
+        int(configured_max_new_tokens),
+        stage1_tokens_for_segment(segment_duration, codec_fps),
+    )
+
+
 def _ensure_sys_path(path: str) -> None:
     if path and path not in sys.path:
         sys.path.append(path)
@@ -707,7 +728,7 @@ class YuePipeline:
                 # (dois codebooks por quadro) para encher um segmento. Com menos
                 # tokens que isso nao existe nenhum trecho de musica para
                 # renderizar, e o Stage 2 receberia uma matriz vazia.
-                needed = segment_duration * self.codec_fps * 2
+                needed = stage1_tokens_for_segment(segment_duration, self.codec_fps)
                 raise ValueError(
                     f"YuE stage 1 produced {prompt.shape[-1]} tokens, which is not enough for a "
                     f"{segment_duration}s segment (needs at least {needed} tokens: "
@@ -859,6 +880,13 @@ class YuePipeline:
         segment_duration = (
             self.segment_duration if yue_segment_duration is None else int(yue_segment_duration)
         )
+        if yue_max_new_tokens is None:
+            # The Studio exposes the segment length, not the token budget, so
+            # grow the Stage 1 pass with the segment instead of failing later
+            # with an error about a knob the user cannot reach.
+            max_new_tokens = stage1_token_budget(
+                max_new_tokens, segment_duration, self.codec_fps
+            )
         prompt_start_time = (
             self.prompt_start_time if yue_prompt_start_time is None else float(yue_prompt_start_time)
         )

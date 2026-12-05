@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Music, Sparkles, Loader2 } from 'lucide-react'
 import { useStore } from '../../stores/useStore'
 import * as api from '../../api/client'
+import { resolveMusicSegmentPlan } from '../../lib/musicSegments'
 import type { GenerateParams } from '../../types'
 
 const TEXTAREA_BASE =
@@ -82,6 +83,84 @@ function LyricsField({ value, onChange, help }: { value: string; onChange: (v: s
   )
 }
 
+function NumberField({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  onChange: (v: number) => void
+}) {
+  const inputId = useId()
+  return (
+    <div>
+      <label htmlFor={inputId} className="text-xs text-text-muted uppercase tracking-wider mb-1.5 block">
+        {label}
+      </label>
+      <input
+        id={inputId}
+        type="number"
+        min={min}
+        max={max}
+        step={1}
+        value={value}
+        onChange={e => {
+          const parsed = Number(e.target.value)
+          if (!Number.isFinite(parsed)) return
+          onChange(Math.min(max, Math.max(min, Math.round(parsed))))
+        }}
+        className="w-full bg-bg-tertiary border border-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent-blue"
+      />
+    </div>
+  )
+}
+
+function SegmentControls() {
+  const modelOptions = useStore(s => s.modelOptions)
+  const params = useStore(s => s.params)
+  const setParam = useStore(s => s.setParam)
+  const controls = modelOptions?.music_segment_controls
+  const plan = resolveMusicSegmentPlan(controls, params)
+  if (!controls || !plan) return null
+
+  const segmentsBounds = controls.segments ?? {}
+  const secondsBounds = controls.segment_seconds ?? {}
+  const setSegments = (value: number) => setParam('yue_run_n_segments', value)
+  const setSegmentSeconds = (value: number) => setParam('yue_segment_duration', value)
+
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField
+          label="Segments"
+          value={plan.segments}
+          min={segmentsBounds.min ?? 1}
+          max={segmentsBounds.max ?? 12}
+          onChange={setSegments}
+        />
+        <NumberField
+          label="Seconds per segment"
+          value={plan.segmentSeconds}
+          min={secondsBounds.min ?? 6}
+          max={secondsBounds.max ?? 30}
+          onChange={setSegmentSeconds}
+        />
+      </div>
+      <p className="text-2xs text-text-muted leading-snug">
+        This model has no duration setting — the song runs about{' '}
+        <span className="text-text-secondary">{plan.durationSeconds}s</span> ({plan.segments} ×{' '}
+        {plan.segmentSeconds}s). One segment is written per lyric section, so segments beyond the
+        number of sections are ignored. Longer segments take proportionally longer to render.
+      </p>
+    </div>
+  )
+}
+
 export function MusicControls() {
   const description = useStore(s => s.musicDescription)
   const setDescription = useStore(s => s.setMusicDescription)
@@ -91,6 +170,7 @@ export function MusicControls() {
   const modelOptions = useStore(s => s.modelOptions)
   const durationSeconds = useStore(s => s.durationSeconds)
   const setParam = useStore(s => s.setParam)
+  const segmentPlan = resolveMusicSegmentPlan(modelOptions?.music_segment_controls, params)
 
   const style = (params.alt_prompt as string) || ''
   const lyrics = (params.prompt as string) || ''
@@ -124,7 +204,9 @@ export function MusicControls() {
       const r = await api.writeSong({
         description: description.trim(),
         instrumental,
-        duration_seconds: durationSeconds,
+        // Segment-driven models have no duration slider: brief the lyric
+        // writer for the length the segment knobs actually produce.
+        duration_seconds: segmentPlan ? segmentPlan.durationSeconds : durationSeconds,
         model_type: params.model_type,
       })
       if (r.style) setStyle(r.style)
@@ -192,6 +274,9 @@ export function MusicControls() {
         help={modelOptions?.music_caption_help}
       />
       {!instrumental && <LyricsField value={lyrics} onChange={setLyrics} help={modelOptions?.music_lyrics_help} />}
+
+      {/* Segment-driven models (YuE): the knobs that decide the song length. */}
+      <SegmentControls />
     </div>
   )
 }

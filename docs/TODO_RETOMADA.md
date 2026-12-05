@@ -41,7 +41,7 @@
 - [x] Integrar o YuE v1 ao catálogo, à UI, aos guias de songwriting e à matriz de capacidades (`857dd5d`).
 - [ ] Fechar a geração de ponta a ponta e guardar o WAV de validação em `app/outputs/validation-2026-11-04/` (o Stage 1 levou mais de 20 min na RTX 3060 com o perfil conservador).
 - [x] Perfil de memória e orçamento de VRAM específicos para o YuE: o def declara `"memory_profile": 2` e `"vram_budgets"` (transformer 50% / transformer2 20%), honrados por `wgp.compute_profile` e `wgp.init_pipe`.
-- [ ] Expor `yue_run_n_segments` e `yue_segment_duration` na UI, e corrigir o slider de duração (o YuE não tem duração nativa).
+- [x] Expor `yue_run_n_segments` e `yue_segment_duration` na UI, e corrigir o slider de duração (o YuE não tem duração nativa). O def do handler declara `music_segment_controls` (limites e padrões vindos do catálogo), o Studio mostra os dois campos com a duração derivada, e a submissão envia os knobs mais a duração que eles produzem em vez do `duration_seconds` inventado que o pipeline ignorava. O YuE não declara `duration_slider`, então não há slider a corrigir; o `yue_max_new_tokens` cresce junto com o segmento pedido, para o Stage 2 não falhar com um erro sobre um knob que a UI não expõe.
 - [ ] Avaliar o YuE2 (upstream) quando o `mmgp` puder ir a 4.5.0 — material em `_reversa_forward/yue2-port-2026-11-04/`.
 
 Detalhe em [docs/HANDOFF_YUE_MUSIC.md](HANDOFF_YUE_MUSIC.md).

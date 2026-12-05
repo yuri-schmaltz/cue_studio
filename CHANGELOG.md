@@ -1,5 +1,10 @@
 # Cue Studio Changelog
 
+- 05/12 (YuE na UI): o YuE não tem duração nativa e os dois knobs que a decidem (`yue_run_n_segments`, `yue_segment_duration`) estavam presos no catálogo.
+  - O def do handler declara `music_segment_controls` (limites e padrões do catálogo) e o Studio passou a mostrar **Segments** e **Seconds per segment** com a duração derivada, no lugar de um slider que o pipeline ignoraria.
+  - A submissão envia os dois knobs e a duração que eles produzem, em vez do `duration_seconds` inventado pelo fallback dos modelos de áudio; `Load Settings` restaura os dois.
+  - O `yue_max_new_tokens` cresce junto com o segmento pedido: o Stage 2 renderiza segmentos inteiros e precisa de `segment_duration × codec_fps × 2` tokens do Stage 1, e falharia com um erro sobre um knob que a UI não expõe.
+
 - 05/12 (CI e rastreabilidade): a CI do `66ab73d` estava vermelha em dois jobs desde 28/11.
   - **Job `runtime-locks`:** `scripts/verify_runtime_locks.py` precisa de `packaging` e o job não instalava dependências (`ModuleNotFoundError`). `packaging==26.3` — mesmo pino dos locks de runtime — foi declarado em `app/requirements-ci.txt` e o job passou a instalar o arquivo canônico.
   - **Job `guard` (8 testes):** o JSON do `loudnorm` era lido com `json.loads(stderr[stderr.rfind('{'):])`, o que quebra com `JSONDecodeError: Extra data` em builds de FFmpeg que imprimem o trailer de muxing depois do bloco. O novo `parse_loudnorm_payload` (`app/services/reference_acceptance.py`) decodifica a partir de um `{` candidato e ignora o texto seguinte, preservando a rejeição de stems sem nível mensurável.

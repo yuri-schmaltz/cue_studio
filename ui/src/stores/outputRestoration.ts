@@ -462,6 +462,10 @@ export async function restoreOutputSettings(
     newParams.video_guide_outpainting = (p.video_guide_outpainting as string) || undefined
     newParams.duration_seconds = (p.duration_seconds as number) ?? undefined
     newParams.pause_seconds = (p.pause_seconds as number) ?? undefined
+    // YuE segment knobs: without these, reloading a song's settings would
+    // silently fall back to the catalog defaults and change the length.
+    newParams.yue_run_n_segments = (p.yue_run_n_segments as number) ?? undefined
+    newParams.yue_segment_duration = (p.yue_segment_duration as number) ?? undefined
     newParams.tts_dynaudnorm = (p.tts_dynaudnorm as boolean) ?? undefined
     newParams.tts_comp_threshold = (p.tts_comp_threshold as number) ?? undefined
     newParams.tts_comp_attack = (p.tts_comp_attack as number) ?? undefined

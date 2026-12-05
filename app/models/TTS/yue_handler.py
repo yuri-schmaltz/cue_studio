@@ -26,6 +26,15 @@ YUE_STAGE2_FILES = [
 ]
 
 
+def _positive_int(value, fallback):
+    """Catalog values arrive from JSON and may be missing or malformed."""
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return fallback
+    return parsed if parsed > 0 else fallback
+
+
 def _get_yue_model_def(model_def):
     use_audio_prompt = bool(model_def.get("yue_audio_prompt", False))
     yue_def = {
@@ -49,6 +58,22 @@ def _get_yue_model_def(model_def):
         "yue_segment_duration": 6,
         "yue_prompt_start_time": 0.0,
         "yue_prompt_end_time": 30.0,
+        # The Studio has no duration slider for YuE: the model has no native
+        # duration, the song length is segments x seconds per segment. These
+        # bounds let the UI expose the two knobs that actually decide it,
+        # instead of a slider the pipeline would ignore.
+        "music_segment_controls": {
+            "segments": {
+                "min": 1,
+                "max": 12,
+                "default": _positive_int(model_def.get("yue_run_n_segments"), 1),
+            },
+            "segment_seconds": {
+                "min": 6,
+                "max": 30,
+                "default": _positive_int(model_def.get("yue_segment_duration"), 6),
+            },
+        },
     }
     if use_audio_prompt:
         yue_def.update(

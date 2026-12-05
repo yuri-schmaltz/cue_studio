@@ -244,6 +244,10 @@ export interface GenerateParams {
   duration_seconds?: number
   pause_seconds?: number
   temperature?: number
+  /** YuE: how many lyric segments the planner writes (song length driver). */
+  yue_run_n_segments?: number
+  /** YuE: seconds rendered per segment (song length driver). */
+  yue_segment_duration?: number
   custom_settings?: Record<string, unknown>
   // Loose params: backend accepts additional optional fields. Declared
   // explicitly here so TypeScript narrows JSX children correctly (an
@@ -1099,6 +1103,15 @@ export interface ModelOptions {
   music_caption_label?: string
   music_caption_help?: string
   music_lyrics_help?: string
+  /**
+   * YuE-style music models have no native duration: the song length is the
+   * number of segments times the seconds per segment. When present, the
+   * Studio offers those two knobs instead of a duration slider.
+   */
+  music_segment_controls?: {
+    segments?: { min?: number; max?: number; default?: number }
+    segment_seconds?: { min?: number; max?: number; default?: number }
+  } | null
 }
 
 export interface SystemConfig {

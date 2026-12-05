@@ -6223,6 +6223,10 @@ def get_model_options(model_type: str):
         ),
         "music_caption_help": md.get("music_caption_help", ""),
         "music_lyrics_help": md.get("music_lyrics_help", ""),
+        # YuE-style music models: song length is segments x seconds per
+        # segment, so the UI offers those two knobs instead of a duration
+        # slider the model cannot honour.
+        "music_segment_controls": md.get("music_segment_controls"),
         # Voice-count-driven audio mode (KugelAudio + Scenema): the UI hides
         # the manual Audio Mode ChoiceControl when this is True, since the
         # voice-slot buttons are the sole source of truth for audio_prompt_type.

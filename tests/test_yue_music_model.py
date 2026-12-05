@@ -375,3 +375,72 @@ def test_init_pipe_applies_the_model_vram_budgets():
     plain_kwargs = {"coTenantsMap": {}}
     wgp.init_pipe(pipe, plain_kwargs, profile, model_type="wan_video")
     assert plain_kwargs["budgets"]["transformer"] == 100
+
+
+# --- Knobs de segmento expostos na UI --------------------------------------
+
+
+def test_model_def_exposes_the_segment_controls_the_ui_renders():
+    """O YuE não tem duração nativa: a UI precisa dos dois knobs que a decidem.
+
+    Sem isto o Studio mostrava um slider de duração que o pipeline ignora, e
+    `yue_run_n_segments`/`yue_segment_duration` ficavam presos no catálogo.
+    """
+    controls = family_handler.query_model_def("yue", {})["music_segment_controls"]
+
+    segments = controls["segments"]
+    seconds = controls["segment_seconds"]
+    assert segments["min"] == 1
+    assert segments["max"] > segments["min"]
+    assert seconds["min"] >= 1
+    assert seconds["max"] > seconds["min"]
+    assert segments["default"] >= segments["min"]
+    assert seconds["default"] >= seconds["min"]
+
+
+def test_segment_control_defaults_follow_the_catalog():
+    for name in ("yue.json", "yue_icl.json"):
+        model = _read_json(DEFAULTS_DIR / name)["model"]
+        controls = family_handler.query_model_def("yue", model)[
+            "music_segment_controls"
+        ]
+        assert controls["segments"]["default"] == model["yue_run_n_segments"]
+        assert controls["segment_seconds"]["default"] == model["yue_segment_duration"]
+
+
+def test_segment_control_defaults_survive_a_malformed_catalog_value():
+    controls = family_handler.query_model_def(
+        "yue", {"yue_run_n_segments": "many", "yue_segment_duration": 0}
+    )["music_segment_controls"]
+    assert controls["segments"]["default"] == 1
+    assert controls["segment_seconds"]["default"] == 6
+
+
+def test_generate_video_accepts_the_segment_params():
+    """O /api/v1/generate filtra o corpo pela assinatura de generate_video.
+
+    Sem os dois parâmetros na assinatura, o que a UI envia é descartado antes
+    de chegar ao pipeline.
+    """
+    import inspect
+
+    wgp = _import_wgp()
+    parameters = inspect.signature(wgp.generate_video).parameters
+    assert "yue_run_n_segments" in parameters
+    assert "yue_segment_duration" in parameters
+
+
+@pytest.mark.parametrize(
+    "segment_seconds,expected",
+    [(6, 700), (7, 700), (12, 1200), (30, 3000)],
+)
+def test_stage1_budget_covers_the_requested_segment(segment_seconds, expected):
+    """Um segmento maior precisa de um passe maior do Stage 1.
+
+    O Stage 2 renderiza segmentos inteiros e falha com "Increase
+    yue_max_new_tokens" — um knob que a UI não expõe — quando o Stage 1
+    entrega menos tokens do que o segmento pede.
+    """
+    from models.TTS.yue.pipeline import stage1_token_budget
+
+    assert stage1_token_budget(700, segment_seconds, 50) == expected

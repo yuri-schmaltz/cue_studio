@@ -144,13 +144,24 @@ Prioridade alta:
    planner em RAM reservada e carrega na VRAM só o que cabe). A escolha
    explícita do usuário na UI continua prevalecendo sobre a declaração.
    Coberto por `tests/test_yue_music_model.py`.
-3. **Expor o `yue_run_n_segments` e `yue_segment_duration` na UI.** Hoje são
-   constantes do `model_def`; com a letra em seções, controlar quantos
-   segmentos são gerados é o ajuste mais útil para o tempo e o tamanho da
-   faixa.
+3. **Expor o `yue_run_n_segments` e `yue_segment_duration` na UI.** ~~Hoje são
+   constantes do `model_def`~~ **Feito (05/12):** o def do handler declara
+   `music_segment_controls` com limites e padrões vindos do catálogo, o
+   `get_model_options` do launch repassa, e o `MusicControls` mostra os dois
+   campos com a duração derivada (`segmentos × segundos por segmento`). A
+   submissão envia os dois knobs e a duração que eles produzem. `Load
+   Settings` restaura os dois, para recarregar uma faixa não trocar o
+   comprimento silenciosamente.
 4. **Duração real no slider.** O YuE não tem `duration_seconds` nativo — o
-   tempo vem do número de segmentos × 6 s. O slider de duração atual mente
-   para este modelo.
+   tempo vem do número de segmentos × 6 s. ~~O slider de duração atual mente
+   para este modelo.~~ **Feito (05/12):** o YuE não declara `duration_slider`,
+   então o Studio não mostra slider para ele; o que ainda mentia era o
+   `duration_seconds` enviado (o fallback de 600 s dos modelos de áudio), que
+   agora é a duração derivada dos knobs. Como o Stage 2 renderiza segmentos
+   inteiros e precisa de `segment_duration × codec_fps × 2` tokens do Stage 1,
+   o `yue_max_new_tokens` cresce junto com o segmento pedido — sem isso um
+   segmento de 12 s falharia com "Increase yue_max_new_tokens", um knob que a
+   UI não expõe.
 
 Prioridade média:
 
