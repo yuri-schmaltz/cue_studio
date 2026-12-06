@@ -5,6 +5,12 @@
   - Os labels passaram a apontar para o controle real (`id`/`htmlFor` com `useId`) e os que eram títulos de seção viraram `span`/`div`; os botões somente-ícone ganharam nome acessível, e a zona de upload de arquivo virou um `<button>` real (antes era um `div` clicável, inalcançável por teclado).
   - Novo teste de regressão de teclado e foco na fila: a reordenação mantém o foco no controle e anuncia a nova posição.
 
+- 06/12 (P2·7, musical): `scripts/musical_gpu_acceptance.py` passou a produzir o recibo que `check_musical_master.py` consome — antes nada no repositório o gerava, e a sentinela de 25/11 tinha sido montada à mão.
+  - O runner envia `prepared_planned_clips` com `scene_index`: o `planned_clip` do checkpoint só é semeado dali, e sem isso nem o contrato de master com tempo de cena nem o verificador têm janela para ancorar.
+  - A sentinela (`--mode tail`, 2 janelas finais) no SHA `762b87c` reproduz a de 25/11: **137 quadros, 5,480 s em ambas as faixas, corte no quadro 68**, nenhum corte exigindo confirmação visual, erro máximo de correspondência 0,938 contra limite de 4,0.
+  - A faixa é sintética (tons de referência de 1.020 e 1.030 Hz alternando por janela): a rodada valida quadros, cortes e deriva A/V, não o musical como obra.
+  - O plano integral fechou em **88 shots, 255,0 s** — as 22 cenas com quatro janelas cada, cobrindo a faixa inteira.
+
 - 05/12 (P1·5, homologação E3 em SHA único): rodada real na RTX 3060 12 GB com o lock E3 (CUDA 13, Python 3.11) e os modelos quantizados, emitindo `docs/E3_GPU_ACCEPTANCE_2026-12-05.json` a partir do commit `4281717`.
   - Critérios de aceite batem: **73/73 quadros** no fluxo de 3 s (2,920 s de vídeo, 2,901 s de áudio) e **291/291 quadros** no master de três clipes (11,640 s em cada faixa), com reparo seletivo regenerando só o clipe invalidado (`[0, 2]` reutilizados com SHA-256 intacto) em 74,9 s.
   - O recibo é reproduzível: `git_commit` `4281717`, `git_dirty: false`, `stage: E3` — a guarda de proveniência o aceita sem isenção.

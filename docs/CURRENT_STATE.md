@@ -8,6 +8,14 @@ A CI do `66ab73d` (28/11) estava vermelha em dois jobs e ninguém havia tratado 
 - **P1·4 (CLI no wheel)** entregue em 05/12, depois que o usuário liberou `pyproject.toml` e `cli/**`: o wheel declara `click>=8.1`, embarca `app/cli.py` e `app/services/style_bible/`, e os dois aliases rodam fora do checkout. Versão, caminhos e diretório de Style Bibles deixam de depender da raiz do repositório, e `--offline-strict` falha fechado quando `app.services.offline_strict` não está instalado. Novo `tests/test_cli_wheel.py` (`smoke`) e job `cli-wheel` na CI.
 - **P1·5 / P2·7 / E1-E2-E4** continuam dependendo de GPU e de execuções no GitHub; esta rodada apenas deixa a CI verde e a evidência consistente.
 
+## Musical — sentinela e plano integral, 06/12/2026
+
+`scripts/musical_gpu_acceptance.py` passou a produzir o recibo que `check_musical_master.py` consome; até aqui nada no repositório o gerava, e a sentinela de 25/11 tinha sido montada à mão. O runner gera a faixa sintética de 255 s (tons de 1.020 e 1.030 Hz alternando por janela) e envia `prepared_planned_clips` com `scene_index` — o `planned_clip` do checkpoint só é semeado dali, e sem isso nem o contrato de master com tempo de cena nem o verificador têm janela para ancorar.
+
+- **Sentinela (`--mode tail`, 2 janelas finais), SHA `762b87c`:** 137 quadros, 5,480 s em ambas as faixas, corte no quadro 68 e nenhum corte exigindo confirmação visual — os mesmos números da sentinela de 25/11. Erro máximo de correspondência 0,938 contra limite de 4,0. Recibo em [MUSICAL_GPU_SENTINEL_2026-12-05.json](MUSICAL_GPU_SENTINEL_2026-12-05.json).
+- **Plano integral (`--mode full`):** o planner fechou em **88 shots, 255,0 s**, ou seja, as 22 cenas com quatro janelas cada cobrindo a faixa inteira — o primeiro critério de aceite do P2·7.
+- **Escopo:** a faixa é sintética, então a rodada valida quadros, os 21 cortes e a deriva A/V, não o musical como obra. Uma validação com música real é decisão à parte.
+
 ## Homologação E3 em SHA único — 05/12/2026
 
 Rodada real na RTX 3060 12 GB (driver 620.73.04) com `app/env` no lock E3 — CUDA 13, Python 3.11.18, 309 pacotes — e os modelos quantizados (FLUX.2 klein 9B int8, Qwen3-8B, LTX-2.3 22B distilled int8, Gemma-3-12B), mais o LLM de planejamento e o `llama-server` CUDA. Recibo em [E3_GPU_ACCEPTANCE_2026-12-05.json](E3_GPU_ACCEPTANCE_2026-12-05.json), emitido do commit `4281717` com `git_dirty: false`.

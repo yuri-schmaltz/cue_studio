@@ -7,6 +7,10 @@ A CI do `66ab73d` (28/11) estava vermelha em dois jobs. Detalhes e evidências e
 - Rastreabilidade: os recibos de 25/11 citam commits de checkouts de validação que nunca foram publicados; `tests/test_release_receipt_provenance.py` impede que a lacuna cresça.
 - P1·4 (CLI) continua adiado pela política de escrita; P1·5, P2·7 e E1/E2/E4 continuam dependendo de GPU e do GitHub.
 
+## Musical — 06/12/2026
+
+`scripts/musical_gpu_acceptance.py` produz o recibo que `check_musical_master.py` consome (antes nada o gerava). A sentinela no SHA `762b87c` reproduziu a de 25/11 — 137 quadros, 5,480 s em ambas as faixas, corte no quadro 68 — e o plano integral fechou em 88 shots cobrindo 255,0 s. A faixa é sintética. Detalhes em [estado atual](docs/CURRENT_STATE.md#musical--sentinela-e-plano-integral-06122026).
+
 ## Homologação E3 em SHA único — 05/12/2026
 
 O runtime de GPU foi instalado nesta máquina (`app/env` no lock E3: Python 3.11.18, CUDA 13, 309 pacotes) e a rodada E3 rodou de ponta a ponta na RTX 3060 12 GB, emitindo [recibo](docs/E3_GPU_ACCEPTANCE_2026-12-05.json) do commit `4281717` com `git_dirty: false`: 73/73 quadros no fluxo de 3 s, 291/291 no master de três clipes e reparo seletivo de 74,9 s regenerando só o clipe invalidado. Detalhes e ressalvas de medição em [estado atual](docs/CURRENT_STATE.md#homologação-e3-em-sha-único--05122026).
