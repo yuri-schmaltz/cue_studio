@@ -1,0 +1,154 @@
+{
+  "audio": {
+    "synthetic": true,
+    "track": "musical_track.wav"
+  },
+  "checkpoint": "/home/yuri/Documentos/cue_studio/app/.cache/musical-gpu-tail-20261206-003043-9db7a2eb/projects/musical-tail/.director/12470e59/_director_pipeline_12470e59.json",
+  "expected_tone_hz": [
+    1020.0,
+    1030.0
+  ],
+  "generated_at_utc": "2026-12-06T03:36:58Z",
+  "master": "2026-12-06-00h36m49s_seed1518977745_multiclip.mp4",
+  "master_sha256": "3576bbd0566210176691d7526ef804e18a87ee07d6dfe245327ad83db56f4c94",
+  "peak_rss_mib": 44635.7,
+  "peak_vram_mib": 5542.0,
+  "pipeline_id": "12470e59",
+  "planning_ms": 38206.17,
+  "render_ms": 242037.37,
+  "scene_count": 1,
+  "source_commit": "f5214878246492730c37048ac24df311a6657cc0",
+  "source_duration_seconds": 255,
+  "source_spans_seconds": [
+    [
+      249.5,
+      252.25
+    ],
+    [
+      252.25,
+      255.0
+    ]
+  ],
+  "validation_mode": "tail",
+  "vram_lifecycle": {
+    "active_counts": {
+      "image": 0,
+      "llm": 0,
+      "video": 0
+    },
+    "events": [
+      {
+        "action": "load",
+        "detail": "backend=cuda layers=34/34",
+        "duration_ms": 4022.99,
+        "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+        "stage": "llm",
+        "timestamp": 1796527864.10244,
+        "vram_free_mb": 6418.0,
+        "vram_total_mb": 12288.0,
+        "vram_used_mb": 5513.0
+      },
+      {
+        "action": "unload",
+        "detail": null,
+        "duration_ms": null,
+        "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+        "stage": "llm",
+        "timestamp": 1796527897.9495337,
+        "vram_free_mb": 11074.0,
+        "vram_total_mb": 12288.0,
+        "vram_used_mb": 857.0
+      },
+      {
+        "action": "unload",
+        "detail": "released_for_image",
+        "duration_ms": 1341.19,
+        "model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+        "stage": "llm",
+        "timestamp": 1796527898.8206224,
+        "vram_free_mb": 11073.0,
+        "vram_total_mb": 12288.0,
+        "vram_used_mb": 858.0
+      },
+      {
+        "action": "unload",
+        "detail": null,
+        "duration_ms": 1049.85,
+        "model_id": "t2v",
+        "stage": "video",
+        "timestamp": 1796527899.9423754,
+        "vram_free_mb": 11073.0,
+        "vram_total_mb": 12288.0,
+        "vram_used_mb": 858.0
+      },
+      {
+        "action": "load",
+        "detail": "profile=-1",
+        "duration_ms": 15760.26,
+        "model_id": "flux2_klein_9b",
+        "stage": "image",
+        "timestamp": 1796527915.7355373,
+        "vram_free_mb": 11014.0,
+        "vram_total_mb": 12288.0,
+        "vram_used_mb": 918.0
+      },
+      {
+        "action": "reuse",
+        "detail": "same_model_kept_resident",
+        "duration_ms": 0.0,
+        "model_id": "flux2_klein_9b",
+        "stage": "image",
+        "timestamp": 1796527969.3626423,
+        "vram_free_mb": 10965.0,
+        "vram_total_mb": 12288.0,
+        "vram_used_mb": 966.0
+      },
+      {
+        "action": "reuse",
+        "detail": "same_model_kept_resident",
+        "duration_ms": 0.0,
+        "model_id": "flux2_klein_9b",
+        "stage": "image",
+        "timestamp": 1796527971.3887255,
+        "vram_free_mb": 10964.0,
+        "vram_total_mb": 12288.0,
+        "vram_used_mb": 967.0
+      },
+      {
+        "action": "unload",
+        "detail": null,
+        "duration_ms": 3436.83,
+        "model_id": "flux2_klein_9b",
+        "stage": "video",
+        "timestamp": 1796527974.9934623,
+        "vram_free_mb": 10984.0,
+        "vram_total_mb": 12288.0,
+        "vram_used_mb": 947.0
+      },
+      {
+        "action": "load",
+        "detail": "profile=-1",
+        "duration_ms": 40073.0,
+        "model_id": "ltx2_22B_distilled_1_1",
+        "stage": "video",
+        "timestamp": 1796528015.1044838,
+        "vram_free_mb": 10945.0,
+        "vram_total_mb": 12288.0,
+        "vram_used_mb": 986.0
+      }
+    ],
+    "loaded_models": {
+      "image": "flux2_klein_9b",
+      "llm": null,
+      "video": "ltx2_22B_distilled_1_1"
+    },
+    "vram": {
+      "available": true,
+      "free_mb": 11190.0,
+      "source": "nvidia-smi",
+      "total_mb": 12288.0,
+      "used_mb": 741.0
+    }
+  },
+  "window_count": 2
+}
