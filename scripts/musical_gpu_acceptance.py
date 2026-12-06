@@ -168,6 +168,40 @@ def build_planned_clips(windows: list[tuple[int, float, float]]) -> list[dict]:
     return clips
 
 
+def poll_to_completion(base: str, token: str, pid: str, *, timeout_s: float) -> tuple[dict, float, float]:
+    """Wait for an already-running pipeline (used after a resume)."""
+    started = time.monotonic()
+    planning_ms = 0.0
+    render_start: float | None = None
+    state: dict = {}
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        state = _http_json(base, f"/api/v1/director/pipeline/{pid}", token)
+        status = state.get("status")
+        if status == "paused":
+            reason = state.get("pause_reason")
+            if reason == "review_render" and render_start is None:
+                render_start = time.monotonic()
+            _http_json(
+                base,
+                f"/api/v1/director/pipeline/{pid}/continue",
+                token,
+                body={
+                    "clip_plans": state.get("clip_plans", []),
+                    "review_digest": state.get("review_digest"),
+                },
+            )
+        elif status == "completed":
+            break
+        elif status in ("failed", "cancelled"):
+            raise RuntimeError(f"Pipeline {pid} failed: {state.get('error')} | {state.get('error_info')}")
+        time.sleep(2.0)
+    else:
+        raise TimeoutError(f"Pipeline {pid} exceeded {timeout_s}s")
+    render_ms = round((time.monotonic() - (render_start or started)) * 1000.0, 2)
+    return state, planning_ms, render_ms
+
+
 def run_to_completion(base: str, token: str, payload: dict, *, timeout_s: float) -> tuple[dict, float, float]:
     started = time.monotonic()
     pid = _http_json(base, "/api/v1/director/pipeline/start", token, body=payload)["pipeline_id"]
@@ -204,15 +238,36 @@ def run_to_completion(base: str, token: str, payload: dict, *, timeout_s: float)
     return state, planning_ms, render_ms
 
 
-def run_acceptance(out_path: Path, mode: str, timeout_s: float) -> dict:
+def run_acceptance(
+    out_path: Path,
+    mode: str,
+    timeout_s: float,
+    *,
+    resume_pid: str | None = None,
+    data_dir: Path | None = None,
+    source_commit: str | None = None,
+) -> dict:
     if out_path.exists() or out_path.is_symlink():
         raise FileExistsError(f"Receipt already exists: {out_path}")
     windows = expected_windows(mode)
     spec = E0_REFERENCE_PROJECTS["musical_22_scenes_255s"]
 
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    data_dir = ROOT / "app/.cache" / f"musical-gpu-{mode}-{stamp}-{uuid.uuid4().hex[:8]}"
-    data_dir.mkdir(parents=True, exist_ok=True)
+    if resume_pid:
+        if data_dir is None:
+            raise ValueError("--resume-pid needs --data-dir")
+        expected_tones = [
+            float(REFERENCE_TONES_HZ[index % len(REFERENCE_TONES_HZ)])
+            for index in range(len(windows))
+        ]
+        track = data_dir / "musical_track.wav"
+        if not track.is_file():
+            raise FileNotFoundError(f"Reference track missing from {data_dir}")
+    else:
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        data_dir = ROOT / "app/.cache" / f"musical-gpu-{mode}-{stamp}-{uuid.uuid4().hex[:8]}"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        track = data_dir / "musical_track.wav"
+        expected_tones = write_reference_track(track, windows, float(MUSICAL_22_SCENE_BOUNDARIES[-1]))
     (data_dir / "config").mkdir(exist_ok=True)
     config = {
         "save_path": str(data_dir / "outputs"),
@@ -231,11 +286,12 @@ def run_acceptance(out_path: Path, mode: str, timeout_s: float) -> dict:
     }
     (data_dir / "config/wgp_config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
 
-    track = data_dir / "musical_track.wav"
-    expected_tones = write_reference_track(track, windows, float(MUSICAL_22_SCENE_BOUNDARIES[-1]))
-
     token = uuid.uuid4().hex + uuid.uuid4().hex
     ready = data_dir / "ready.json"
+    # A resumed run reuses the directory, and the previous worker's ready file
+    # points at a port nothing is listening on any more.
+    if ready.exists():
+        ready.unlink()
     env = {
         **os.environ,
         "CUE_DESKTOP_DATA": str(data_dir),
@@ -292,47 +348,54 @@ def run_acceptance(out_path: Path, mode: str, timeout_s: float) -> dict:
                 time.sleep(0.25)
 
         workspace = f"musical-{mode}"
-        _http_json(base, "/api/v1/workspaces", token, body={"name": workspace})
-        planned_clips = build_planned_clips(windows)
-        state, planning_ms, render_ms = run_to_completion(
-            base,
-            token,
-            {
-                "workspace": workspace,
-                "pipeline_type": "music_video",
-                "skill_type": "music_video",
-                "auto_mode": False,
-                "use_director_v2": True,
-                "audio_path": str(track),
-                "bpm": 120,
-                "lock_scene_timing": True,
-                "seamless": False,
-                "scene_description": spec.scene_description,
-                "planned_clips": planned_clips,
-                # The checkpoint's planned_clip comes from here; without it the
-                # master contract and the checker have no window to anchor on.
-                "prepared_planned_clips": planned_clips,
-                "target_duration": spec.target_duration,
-                "narrative_mode": False,
-                "characters": [],
-                "shot_image_guidance": "generate",
-                "fps": FPS,
-                "frames_steps": 8,
-                "frames_minimum": 9,
-                "director_max_shot_frames": MAX_SHOT_FRAMES,
-                "image_model": spec.image_model,
-                "image_params": {"resolution": spec.resolution, "num_inference_steps": 4, "guidance_scale": 1},
-                "video_model": spec.video_model,
-                "video_params": {"resolution": spec.resolution, "num_inference_steps": 8, "guidance_scale": 1, "input_video_strength": 0.7},
-                "director_resolution_preset": "480p",
-                "director_aspect_ratio": "16:9",
-                "llm_provider": "local",
-                "llm_device": "cuda",
-                "llm_model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
-            },
-            timeout_s=timeout_s,
-        )
-        pid = state["id"]
+        if resume_pid:
+            # The saved state already carries the plan, the params snapshot and
+            # the start images; resume re-runs only the missing generation work.
+            _http_json(base, f"/api/v1/director/pipeline/{resume_pid}/resume", token, body={})
+            state, planning_ms, render_ms = poll_to_completion(base, token, resume_pid, timeout_s=timeout_s)
+            pid = resume_pid
+        else:
+            _http_json(base, "/api/v1/workspaces", token, body={"name": workspace})
+            planned_clips = build_planned_clips(windows)
+            state, planning_ms, render_ms = run_to_completion(
+                base,
+                token,
+                {
+                    "workspace": workspace,
+                    "pipeline_type": "music_video",
+                    "skill_type": "music_video",
+                    "auto_mode": False,
+                    "use_director_v2": True,
+                    "audio_path": str(track),
+                    "bpm": 120,
+                    "lock_scene_timing": True,
+                    "seamless": False,
+                    "scene_description": spec.scene_description,
+                    "planned_clips": planned_clips,
+                    # The checkpoint's planned_clip comes from here; without it the
+                    # master contract and the checker have no window to anchor on.
+                    "prepared_planned_clips": planned_clips,
+                    "target_duration": spec.target_duration,
+                    "narrative_mode": False,
+                    "characters": [],
+                    "shot_image_guidance": "generate",
+                    "fps": FPS,
+                    "frames_steps": 8,
+                    "frames_minimum": 9,
+                    "director_max_shot_frames": MAX_SHOT_FRAMES,
+                    "image_model": spec.image_model,
+                    "image_params": {"resolution": spec.resolution, "num_inference_steps": 4, "guidance_scale": 1},
+                    "video_model": spec.video_model,
+                    "video_params": {"resolution": spec.resolution, "num_inference_steps": 8, "guidance_scale": 1, "input_video_strength": 0.7},
+                    "director_resolution_preset": "480p",
+                    "director_aspect_ratio": "16:9",
+                    "llm_provider": "local",
+                    "llm_device": "cuda",
+                    "llm_model_id": "Abhiray/gemma-4-E4B-it-heretic-GGUF",
+                },
+                timeout_s=timeout_s,
+            )
+            pid = state["id"]
         saved = _http_json(base, f"/api/v1/director/pipelines/{pid}", token)
         lifecycle = _http_json(base, "/api/v1/system/vram-lifecycle", token)
     finally:
@@ -356,7 +419,8 @@ def run_acceptance(out_path: Path, mode: str, timeout_s: float) -> dict:
 
     receipt = {
         "validation_mode": mode,
-        "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        "source_commit": source_commit or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        "resumed": bool(resume_pid),
         "generated_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "source_duration_seconds": int(MUSICAL_22_SCENE_BOUNDARIES[-1]),
         "scene_count": len({scene for scene, _s, _e in windows}),
@@ -384,8 +448,21 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--mode", choices=("tail", "full"), default="tail")
     parser.add_argument("--timeout", type=float, default=6 * 3600.0)
+    parser.add_argument("--resume-pid", help="Resume a crashed pipeline instead of submitting a new one")
+    parser.add_argument("--data-dir", type=Path, help="Existing run directory, required with --resume-pid")
+    parser.add_argument(
+        "--source-commit",
+        help="Commit the pipeline was created under, when resuming across later commits",
+    )
     args = parser.parse_args()
-    receipt = run_acceptance(args.out.absolute(), args.mode, args.timeout)
+    receipt = run_acceptance(
+        args.out.absolute(),
+        args.mode,
+        args.timeout,
+        resume_pid=args.resume_pid,
+        data_dir=args.data_dir.absolute() if args.data_dir else None,
+        source_commit=args.source_commit,
+    )
     print(json.dumps({
         "scope": receipt["validation_mode"],
         "windows": receipt["window_count"],
