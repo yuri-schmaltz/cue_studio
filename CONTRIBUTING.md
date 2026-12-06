@@ -45,6 +45,30 @@ python -m compileall -q app/launch.py app/wgp.py app/services
 python3 tests/test_standalone_launch.py
 ```
 
+### Opt-in Python tests
+
+`pyproject.toml` deselects the `browser` and `smoke` markers by default
+(`addopts = -m 'not browser and not smoke'`), so a plain `pytest tests` runs the
+fast suite and needs no browser, no build backend and no network. The opt-in
+suites are real gates, not leftovers — CI runs each one in its own job:
+
+```bash
+# Browser suite: Playwright plus a running backend. CI job: wizard-browser.
+python -m pytest tests/test_wizard_e2e_browser.py tests/test_production_bundle_browser.py -m browser -v
+
+# Smoke suite: spawns a fresh subprocess per module. CI job: smoke-import.
+python -m pytest tests/test_smoke_imports.py -m smoke -v
+
+# CLI wheel: builds the wheel from a clean git archive, installs it in an empty
+# venv and runs both aliases outside the checkout. Needs `build`. CI job: cli-wheel.
+python -m pytest tests/test_cli_wheel.py -m smoke -v
+```
+
+They are deliberately not part of the default run: enabling `browser` would make
+`pytest tests` fail on any machine without Playwright and force the Python job
+to install Chromium. If you change that policy, update the CI jobs in
+`.github/workflows/ci.yml` in the same commit.
+
 ### Local data hygiene
 
 A handful of artifacts are **locally generated or machine-specific** and must
