@@ -2,7 +2,7 @@
   "profile": "E0",
   "lock_sha256": "b1cce849d7bbdc181bd48a3447497c7e47518f4e48821499cd07b5eb88a11af5",
   "requirements_txt_sha256": "fe81353856cac42dbf5dd5b28902f96f0a76310fd47399224e28965a140d094f",
-  "pyproject_sha256": "43a0d365cd41264823ea9b23bf6940f4bb5f12213fe837db8242bb99ac478c33",
+  "pyproject_sha256": "5883c00a13108a41f8faa338307c4db6d3aa0e9e485f6ed75da8cb16f481dfd0",
   "commit_sha": "3c03de46fbc965257826c106fe1ab2edd6af840c",
   "pip_version": "uv 0.13.6 (x86_64-unknown-linux-gnu)",
   "python_version": "3.11.18",
@@ -11,6 +11,7 @@
     "Target Linux x86_64, Python 3.11.18. Strict hash installation and dependency check passed in an independent environment.",
     "CPU PyTorch 2.10.0; no NVIDIA distributions. GPU ONNX index/distribution excluded; rembg[cpu] replaces rembg[gpu]. Backend boot and software export exercised.",
     "Re-resolved current requirements; previous installation evidence is historical until revalidated.",
-    "Re-resolved current requirements; previous installation evidence is historical until revalidated."
+    "Re-resolved current requirements; previous installation evidence is historical until revalidated.",
+    "2026-12-06: pyproject_sha256 refreshed after the CLI wheel fix (declared click dependency, packages/py-modules and entry points). pyproject.toml is not a resolution input for these locks \u2014 uv compiles app/requirements.txt \u2014 so no pin, hash or package count changed and the installation evidence above still describes the same environment."
   ]
 }
