@@ -5,6 +5,13 @@
   - Os labels passaram a apontar para o controle real (`id`/`htmlFor` com `useId`) e os que eram títulos de seção viraram `span`/`div`; os botões somente-ícone ganharam nome acessível, e a zona de upload de arquivo virou um `<button>` real (antes era um `div` clicável, inalcançável por teclado).
   - Novo teste de regressão de teclado e foco na fila: a reordenação mantém o foco no controle e anuncia a nova posição.
 
+- 06/12 (P2·7, musical integral): a rodada completa das 88 janelas terminou e passou em todos os critérios de aceite.
+  - Master com **6.375 quadros a 25 fps, 255,0 s de vídeo e 255,0 s de áudio**, cobrindo a faixa inteira; as 22 cenas estão no plano.
+  - Os **87 cortes** caem exatamente nos quadros previstos por `anchored_clip_frame_schedule` — nenhuma divergência — e os **21 cortes entre cenas** são todos distinguíveis, sem nenhum exigindo confirmação visual. Erro máximo de correspondência 1,756 contra limite de 4,0. Três folhas de contato cobrem os 21 cortes de cena.
+  - A rodada foi **retomada**: o primeiro run morreu com 50 de 88 clipes, e o novo `--resume-pid` do runner reaproveitou plano, as 88 imagens de partida e a faixa. Os 50 vídeos anteriores não ficaram associados aos clipes no checkpoint, então foram refeitos.
+  - Pico de 4.941 MiB de VRAM e 35.734,6 MiB de RSS; render de 7.299 s (~2 h 02 min). Recibo em `docs/MUSICAL_GPU_FULL_2026-12-06.json`, `source_commit` `762b87c`, `resumed: true`.
+  - A faixa é sintética: a rodada valida quadros, cortes e deriva A/V, não o musical como obra. E1/E2/E4 continuam dependendo de outras placas.
+
 - 06/12 (P2·7, musical): `scripts/musical_gpu_acceptance.py` passou a produzir o recibo que `check_musical_master.py` consome — antes nada no repositório o gerava, e a sentinela de 25/11 tinha sido montada à mão.
   - O runner envia `prepared_planned_clips` com `scene_index`: o `planned_clip` do checkpoint só é semeado dali, e sem isso nem o contrato de master com tempo de cena nem o verificador têm janela para ancorar.
   - A sentinela (`--mode tail`, 2 janelas finais) no SHA `762b87c` reproduz a de 25/11: **137 quadros, 5,480 s em ambas as faixas, corte no quadro 68**, nenhum corte exigindo confirmação visual, erro máximo de correspondência 0,938 contra limite de 4,0.

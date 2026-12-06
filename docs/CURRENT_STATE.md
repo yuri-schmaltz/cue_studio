@@ -8,6 +8,16 @@ A CI do `66ab73d` (28/11) estava vermelha em dois jobs e ninguém havia tratado 
 - **P1·4 (CLI no wheel)** entregue em 05/12, depois que o usuário liberou `pyproject.toml` e `cli/**`: o wheel declara `click>=8.1`, embarca `app/cli.py` e `app/services/style_bible/`, e os dois aliases rodam fora do checkout. Versão, caminhos e diretório de Style Bibles deixam de depender da raiz do repositório, e `--offline-strict` falha fechado quando `app.services.offline_strict` não está instalado. Novo `tests/test_cli_wheel.py` (`smoke`) e job `cli-wheel` na CI.
 - **P1·5 / P2·7 / E1-E2-E4** continuam dependendo de GPU e de execuções no GitHub; esta rodada apenas deixa a CI verde e a evidência consistente.
 
+## Musical integral — 06/12/2026
+
+A rodada completa das 88 janelas terminou e passou em todos os critérios de aceite do P2·7. Recibo em [MUSICAL_GPU_FULL_2026-12-06.json](MUSICAL_GPU_FULL_2026-12-06.json), `source_commit` `762b87c`, `resumed: true`.
+
+- **Master:** 6.375 quadros a 25 fps, 255,0 s de vídeo e 255,0 s de áudio — a faixa inteira, com as 22 cenas no plano.
+- **Cortes:** os 87 cortes caem exatamente nos quadros previstos por `anchored_clip_frame_schedule`, sem uma única divergência. Os 21 cortes entre cenas são todos distinguíveis e nenhum exige confirmação visual; erro máximo de correspondência 1,756 contra limite de 4,0. Três folhas de contato cobrem os 21 cortes de cena.
+- **Consumo:** pico de 4.941 MiB de VRAM e 35.734,6 MiB de RSS; render de 7.299 s (cerca de 2 h 02 min).
+- **Retomada:** o primeiro run morreu com 50 de 88 clipes. O checkpoint tinha o plano e as 88 imagens de partida, mas não associou os vídeos aos clipes, então o `--resume-pid` do runner reaproveitou plano, imagens e faixa e refez os vídeos.
+- **Escopo:** a faixa é sintética, então isto valida quadros, cortes e deriva A/V — não o musical como obra. E1/E2/E4 seguem dependendo de máquinas representativas.
+
 ## Musical — sentinela e plano integral, 06/12/2026
 
 `scripts/musical_gpu_acceptance.py` passou a produzir o recibo que `check_musical_master.py` consome; até aqui nada no repositório o gerava, e a sentinela de 25/11 tinha sido montada à mão. O runner gera a faixa sintética de 255 s (tons de 1.020 e 1.030 Hz alternando por janela) e envia `prepared_planned_clips` com `scene_index` — o `planned_clip` do checkpoint só é semeado dali, e sem isso nem o contrato de master com tempo de cena nem o verificador têm janela para ancorar.

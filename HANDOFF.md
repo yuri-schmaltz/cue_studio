@@ -9,7 +9,7 @@ A CI do `66ab73d` (28/11) estava vermelha em dois jobs. Detalhes e evidências e
 
 ## Musical — 06/12/2026
 
-`scripts/musical_gpu_acceptance.py` produz o recibo que `check_musical_master.py` consome (antes nada o gerava). A sentinela no SHA `762b87c` reproduziu a de 25/11 — 137 quadros, 5,480 s em ambas as faixas, corte no quadro 68 — e o plano integral fechou em 88 shots cobrindo 255,0 s. A faixa é sintética. Detalhes em [estado atual](docs/CURRENT_STATE.md#musical--sentinela-e-plano-integral-06122026).
+`scripts/musical_gpu_acceptance.py` produz o recibo que `check_musical_master.py` consome (antes nada o gerava). A sentinela no SHA `762b87c` reproduziu a de 25/11 — 137 quadros, 5,480 s em ambas as faixas, corte no quadro 68. **A rodada integral passou:** master de 6.375 quadros a 25 fps cobrindo 255,0 s em ambas as faixas, os 87 cortes nos quadros previstos, os 21 cortes entre cenas todos distinguíveis e nenhum exigindo confirmação visual. A faixa é sintética. Detalhes em [estado atual](docs/CURRENT_STATE.md#musical-integral--06122026). Detalhes em [estado atual](docs/CURRENT_STATE.md#musical--sentinela-e-plano-integral-06122026).
 
 ## Homologação E3 em SHA único — 05/12/2026
 
