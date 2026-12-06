@@ -5,6 +5,12 @@
   - Os labels passaram a apontar para o controle real (`id`/`htmlFor` com `useId`) e os que eram títulos de seção viraram `span`/`div`; os botões somente-ícone ganharam nome acessível, e a zona de upload de arquivo virou um `<button>` real (antes era um `div` clicável, inalcançável por teclado).
   - Novo teste de regressão de teclado e foco na fila: a reordenação mantém o foco no controle e anuncia a nova posição.
 
+- 05/12 (P1·5, homologação E3 em SHA único): rodada real na RTX 3060 12 GB com o lock E3 (CUDA 13, Python 3.11) e os modelos quantizados, emitindo `docs/E3_GPU_ACCEPTANCE_2026-12-05.json` a partir do commit `4281717`.
+  - Critérios de aceite batem: **73/73 quadros** no fluxo de 3 s (2,920 s de vídeo, 2,901 s de áudio) e **291/291 quadros** no master de três clipes (11,640 s em cada faixa), com reparo seletivo regenerando só o clipe invalidado (`[0, 2]` reutilizados com SHA-256 intacto) em 74,9 s.
+  - O recibo é reproduzível: `git_commit` `4281717`, `git_dirty: false`, `stage: E3` — a guarda de proveniência o aceita sem isenção.
+  - Ressalva da medição: `planning_ms` do fluxo de 3 s marca 105,7 s porque o runner baixou o GGUF (5,3 GB) e o `mmproj` (1 GB) do LLM dentro do fluxo. O planejamento real foram 217 tokens a 60,06 tok/s, TTFT 668 ms, offload 34/34 — a velocidade do E2 está preservada.
+  - O runtime reporta FlashAttention, SageAttention e Lightx2v NVFP4 ausentes e "H3 Sol Engine unavailable"; os tempos não devem ser comparados com os recibos históricos sem considerar isso.
+
 - 05/12 (monitor H3): `tests/test_h3_turbo_upstream_monitor.py` cobre os três casos que o plano de 25/11 pedia — revisão idêntica, nova revisão e upstream indisponível, sendo que este último falha alto em vez de parecer "sem mudança". Antes só havia teste de existência do script e do manifesto, então um monitor que reportasse "nada mudou" por motivo errado passaria na CI para sempre.
 
 - 05/12 (P1·4, CLI no wheel): `cue-studio` e `cue` agora funcionam fora do checkout. O wheel declarava só o pacote `cli`, que importava `app.cli`, e não declarava dependência alguma: instalado em venv vazio, `import click` falhava e, com o Click instalado à parte, os dois aliases morriam com `ModuleNotFoundError: No module named 'app'`. Os testes de CLI não pegavam isso porque rodavam in-process, dentro do checkout.

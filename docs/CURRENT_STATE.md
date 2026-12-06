@@ -8,6 +8,15 @@ A CI do `66ab73d` (28/11) estava vermelha em dois jobs e ninguém havia tratado 
 - **P1·4 (CLI no wheel)** entregue em 05/12, depois que o usuário liberou `pyproject.toml` e `cli/**`: o wheel declara `click>=8.1`, embarca `app/cli.py` e `app/services/style_bible/`, e os dois aliases rodam fora do checkout. Versão, caminhos e diretório de Style Bibles deixam de depender da raiz do repositório, e `--offline-strict` falha fechado quando `app.services.offline_strict` não está instalado. Novo `tests/test_cli_wheel.py` (`smoke`) e job `cli-wheel` na CI.
 - **P1·5 / P2·7 / E1-E2-E4** continuam dependendo de GPU e de execuções no GitHub; esta rodada apenas deixa a CI verde e a evidência consistente.
 
+## Homologação E3 em SHA único — 05/12/2026
+
+Rodada real na RTX 3060 12 GB (driver 620.73.04) com `app/env` no lock E3 — CUDA 13, Python 3.11.18, 309 pacotes — e os modelos quantizados (FLUX.2 klein 9B int8, Qwen3-8B, LTX-2.3 22B distilled int8, Gemma-3-12B), mais o LLM de planejamento e o `llama-server` CUDA. Recibo em [E3_GPU_ACCEPTANCE_2026-12-05.json](E3_GPU_ACCEPTANCE_2026-12-05.json), emitido do commit `4281717` com `git_dirty: false`.
+
+- **Critérios de aceite:** 73/73 quadros no fluxo de 3 s (2,920 s de vídeo, 2,901 s de áudio) e 291/291 no master de três clipes (11,640 s em ambas as faixas). O reparo seletivo levou 74,9 s, regenerou só o clipe invalidado e manteve o SHA-256 dos dois reutilizados.
+- **Rastreabilidade:** o recibo cita um commit que existe no repositório, então `tests/test_release_receipt_provenance.py` o aceita sem isenção. Os três recibos históricos de 25/11 continuam isentos, com a razão documentada.
+- **Ressalva de medição:** o `planning_ms` de 105,7 s no fluxo de 3 s inclui o download do GGUF (5,3 GB) e do `mmproj` (1 GB) que o runner fez dentro do fluxo. O planejamento real foram 217 tokens a 60,06 tok/s, com TTFT de 668 ms e offload de 34/34 camadas — a velocidade do E2 está preservada, e o tempo de 11,1 s do recibo de 16/11 é o valor equivalente sem download.
+- **Kernels ausentes:** o runtime reporta FlashAttention, SageAttention e Lightx2v NVFP4 indisponíveis e "H3 Sol Engine unavailable". Comparações de tempo com os recibos históricos precisam levar isso em conta.
+
 ## Acessibilidade e monitor H3 — 05/12/2026
 
 A regra `label-has-associated-control` do `eslint-plugin-jsx-a11y` entrou no lint de `ui/` e acusou **153 violações reais** em 40 arquivos — o grep contava 276, porque um `<label>` que envolve o próprio controle é válido. Os números antigos do handoff (271 labels, 509 botões sem `aria-label`) também enganavam: a maioria desses botões tem texto visível.
