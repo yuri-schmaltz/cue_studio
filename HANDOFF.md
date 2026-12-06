@@ -7,6 +7,11 @@ A CI do `66ab73d` (28/11) estava vermelha em dois jobs. Detalhes e evidências e
 - Rastreabilidade: os recibos de 25/11 citam commits de checkouts de validação que nunca foram publicados; `tests/test_release_receipt_provenance.py` impede que a lacuna cresça.
 - P1·4 (CLI) continua adiado pela política de escrita; P1·5, P2·7 e E1/E2/E4 continuam dependendo de GPU e do GitHub.
 
+## Acessibilidade e monitor H3 — 05/12/2026
+
+- **Acessibilidade do fluxo principal (`g5` / P2·8).** A regra `label-has-associated-control` do `eslint-plugin-jsx-a11y` acusou 153 violações reais em 40 arquivos de `ui/src` — bem menos que os 276 do grep, que conta também os `<label>` que envolvem o próprio controle. Todas foram corrigidas com associação real (`id`/`htmlFor` por `useId`) ou convertidas em `span`/`div` quando eram títulos de seção; os botões somente-ícone ganharam nome acessível e a zona de upload virou um `<button>` (era um `div` clicável, inalcançável por teclado). Como a regra aceita `htmlFor` sem controle correspondente, `ui/src/test/labelAssociation.test.ts` falha quando o `id` não existe no arquivo. Teclado e foco: reordenação da fila mantém o foco e anuncia a posição; o diálogo de exportação do Editor abre com o nome do arquivo em foco, fecha com Escape e devolve o foco. Detalhes em [estado atual](docs/CURRENT_STATE.md#acessibilidade-e-monitor-h3--05122026).
+- **Monitor H3.** `tests/test_h3_turbo_upstream_monitor.py` cobre os três casos que o plano de 25/11 pedia: revisão idêntica, nova revisão e upstream indisponível — este último falha alto em vez de parecer "sem mudança". Antes só existia teste de existência do script e do manifesto.
+
 ## Estabilização em 25/11/2026
 
 O plano ativo, com a ordem de aceite e os vínculos entre evidências, está em [diagnóstico e plano](_reversa_forward/diagnostico-e-plano-2026-11-25.md). Os resultados desta rodada estão em [estado atual](docs/CURRENT_STATE.md#estabilização-local-em-25112026).

@@ -8,6 +8,16 @@ A CI do `66ab73d` (28/11) estava vermelha em dois jobs e ninguém havia tratado 
 - **P1·4 (CLI no wheel)** entregue em 05/12, depois que o usuário liberou `pyproject.toml` e `cli/**`: o wheel declara `click>=8.1`, embarca `app/cli.py` e `app/services/style_bible/`, e os dois aliases rodam fora do checkout. Versão, caminhos e diretório de Style Bibles deixam de depender da raiz do repositório, e `--offline-strict` falha fechado quando `app.services.offline_strict` não está instalado. Novo `tests/test_cli_wheel.py` (`smoke`) e job `cli-wheel` na CI.
 - **P1·5 / P2·7 / E1-E2-E4** continuam dependendo de GPU e de execuções no GitHub; esta rodada apenas deixa a CI verde e a evidência consistente.
 
+## Acessibilidade e monitor H3 — 05/12/2026
+
+A regra `label-has-associated-control` do `eslint-plugin-jsx-a11y` entrou no lint de `ui/` e acusou **153 violações reais** em 40 arquivos — o grep contava 276, porque um `<label>` que envolve o próprio controle é válido. Os números antigos do handoff (271 labels, 509 botões sem `aria-label`) também enganavam: a maioria desses botões tem texto visível.
+
+- Labels apontam para o controle real (`id`/`htmlFor` por `useId`) ou viraram `span`/`div` quando eram títulos de seção; botões somente-ícone ganharam nome acessível; a zona de upload passou a ser um `<button>` real.
+- A regra aceita `htmlFor` mesmo sem controle correspondente, então `ui/src/test/labelAssociation.test.ts` varre o JSX e falha quando o `id` não existe no arquivo. A guarda foi provada: com um `htmlFor` pendurado injetado, o eslint passa e ela falha.
+- Teclado e foco: `QueuePage.test.tsx` (reordenação mantém o foco e anuncia a posição) e `EditorExportDialog.test.tsx` (abre com o nome do arquivo em foco, fecha com Escape, devolve o foco).
+- `tests/test_h3_turbo_upstream_monitor.py` cobre o monitor H3 nos três casos pedidos pelo plano de 25/11: revisão idêntica, nova revisão e upstream indisponível — o último falha alto em vez de parecer "sem mudança".
+- Verificação: eslint limpo em `ui/src` (com a regra nova), `tsc` limpo, 372 testes Vitest em 58 arquivos, contratos de controle e store, build dentro do orçamento de bundle, 1549 testes Python e 37 subtestes.
+
 ## Estabilização local em 25/11/2026
 
 As mudanças desta rodada provisionam FFmpeg e ffprobe na CI, verificam os locks em job próprio e estabilizam a abertura e o diagnóstico do WebDriver. O Director passou a validar a remontagem antes da publicação, preservar cada master sob um nome distinto e recuperar um master já publicado quando o checkpoint do reparo foi interrompido. O histórico do briefing acompanha o rascunho por projeto. [Plano e aceite](../_reversa_forward/diagnostico-e-plano-2026-11-25.md)
